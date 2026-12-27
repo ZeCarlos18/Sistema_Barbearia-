@@ -5,21 +5,22 @@ class Appointment {
   /**
    * Criar novo agendamento
    * @param {Object} appointmentData - Dados do agendamento {userId, barberId, serviceId, date, time}
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do agendamento criado
    */
-  static async create(appointmentData) {
+  static async create(appointmentData, db = pool) {
     const { userId, barberId, serviceId, date, time, price: providedPrice } = appointmentData;
 
     let price = providedPrice;
     if (price === undefined || price === null) {
-      const service = await Service.findById(serviceId);
+      const service = await Service.findById(serviceId, db);
       if (!service) {
         throw new Error('Serviço não encontrado.');
       }
       price = service.price;
     }
 
-    const [result] = await pool.query(
+    const [result] = await db.query(
       "INSERT INTO appointments (user_id, barber_id, service_id, price, date, time, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'confirmed', NOW(), NOW())",
       [userId, barberId, serviceId, price, date, time]
     );
@@ -64,26 +65,21 @@ class Appointment {
   /**
    * Buscar agendamento por ID
    * @param {Number} id - ID do agendamento
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do agendamento ou null
    */
-  static async findById(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [rows] = await connection.query(`
-        SELECT a.*, u.name as user_name, u.email as user_email, 
-                b.name as barber_name, s.name as service_name
-        FROM appointments a
-        LEFT JOIN users u ON a.user_id = u.id
-        LEFT JOIN users b ON a.barber_id = b.id
-        LEFT JOIN services s ON a.service_id = s.id
-        WHERE a.id = ?
-      `, [id]);
-      
-      return rows.length > 0 ? rows[0] : null;
-    } finally {
-      connection.release();
-    }
+  static async findById(id, db = pool) {
+    const [rows] = await db.query(`
+      SELECT a.*, u.name as user_name, u.email as user_email,
+              b.name as barber_name, s.name as service_name
+      FROM appointments a
+      LEFT JOIN users u ON a.user_id = u.id
+      LEFT JOIN users b ON a.barber_id = b.id
+      LEFT JOIN services s ON a.service_id = s.id
+      WHERE a.id = ?
+    `, [id]);
+
+    return rows.length > 0 ? rows[0] : null;
   }
 
   /**
@@ -302,10 +298,11 @@ class Appointment {
    * Atualizar status do agendamento
    * @param {Number} id - ID do agendamento
    * @param {String} status - Novo status
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do agendamento atualizado
    */
-  static async updateStatus(id, status) {
-    const [result] = await pool.query(
+  static async updateStatus(id, status, db = pool) {
+    const [result] = await db.query(
       'UPDATE appointments SET status = ?, updated_at = NOW() WHERE id = ?',
       [status, id]
     );
@@ -314,7 +311,7 @@ class Appointment {
       return null;
     }
 
-    return await this.findById(id);
+    return await this.findById(id, db);
   }
 
   /**

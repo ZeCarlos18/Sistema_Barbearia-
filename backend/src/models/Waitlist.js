@@ -15,22 +15,17 @@ class Waitlist {
     }
   }
 
-  static async findById(id) {
-    const connection = await pool.getConnection();
-    try {
-      const [rows] = await connection.query(`
-        SELECT w.*, u.name as user_name, u.email as user_email, u.phone as user_phone,
-               b.name as barber_name, s.name as service_name
-        FROM waitlist_entries w
-        LEFT JOIN users u ON w.user_id = u.id
-        LEFT JOIN users b ON w.barber_id = b.id
-        LEFT JOIN services s ON w.service_id = s.id
-        WHERE w.id = ?
-      `, [id]);
-      return rows.length > 0 ? rows[0] : null;
-    } finally {
-      connection.release();
-    }
+  static async findById(id, db = pool) {
+    const [rows] = await db.query(`
+      SELECT w.*, u.name as user_name, u.email as user_email, u.phone as user_phone,
+             b.name as barber_name, s.name as service_name
+      FROM waitlist_entries w
+      LEFT JOIN users u ON w.user_id = u.id
+      LEFT JOIN users b ON w.barber_id = b.id
+      LEFT JOIN services s ON w.service_id = s.id
+      WHERE w.id = ?
+    `, [id]);
+    return rows.length > 0 ? rows[0] : null;
   }
 
   static async findByUserBarberDateTime(userId, barberId, date, time) {
@@ -158,55 +153,50 @@ class Waitlist {
     }
   }
 
-  static async getFirstWaiting(barberId, date, time) {
-    const connection = await pool.getConnection();
-    try {
-      // If any entry has manual_position, use manual ordering
-      const hasManual = await Waitlist._hasManualOrder(connection, barberId, date, time);
-      if (hasManual) {
-        const [rows] = await connection.query(`
-          SELECT w.*, u.name as user_name, u.email as user_email, u.phone as user_phone
-          FROM waitlist_entries w
-          LEFT JOIN users u ON w.user_id = u.id
-          WHERE w.barber_id = ? AND w.date = ? AND w.time = ? AND w.status = 'waiting'
-            AND w.manual_position IS NOT NULL
-          ORDER BY w.manual_position ASC, w.id ASC
-          LIMIT 1
-        `, [barberId, date, time]);
-        return rows.length > 0 ? rows[0] : null;
-      }
-
-      const priority = await Waitlist._getBarberPriority(connection, barberId);
-
-      if (priority === 'haircut_count') {
-        const [rows] = await connection.query(`
-          SELECT w.*,
-            u.name as user_name, u.email as user_email, u.phone as user_phone,
-            (SELECT COUNT(*) FROM appointments a
-             WHERE a.user_id = w.user_id AND a.barber_id = w.barber_id
-               AND a.status = 'completed') as haircut_count
-          FROM waitlist_entries w
-          LEFT JOIN users u ON w.user_id = u.id
-          WHERE w.barber_id = ? AND w.date = ? AND w.time = ? AND w.status = 'waiting'
-          ORDER BY haircut_count DESC, w.id ASC
-          LIMIT 1
-        `, [barberId, date, time]);
-        return rows.length > 0 ? rows[0] : null;
-      }
-
-      // Arrival order
-      const [rows] = await connection.query(`
+  static async getFirstWaiting(barberId, date, time, db = pool) {
+    // If any entry has manual_position, use manual ordering
+    const hasManual = await Waitlist._hasManualOrder(db, barberId, date, time);
+    if (hasManual) {
+      const [rows] = await db.query(`
         SELECT w.*, u.name as user_name, u.email as user_email, u.phone as user_phone
         FROM waitlist_entries w
         LEFT JOIN users u ON w.user_id = u.id
         WHERE w.barber_id = ? AND w.date = ? AND w.time = ? AND w.status = 'waiting'
-        ORDER BY w.id ASC
+          AND w.manual_position IS NOT NULL
+        ORDER BY w.manual_position ASC, w.id ASC
         LIMIT 1
       `, [barberId, date, time]);
       return rows.length > 0 ? rows[0] : null;
-    } finally {
-      connection.release();
     }
+
+    const priority = await Waitlist._getBarberPriority(db, barberId);
+
+    if (priority === 'haircut_count') {
+      const [rows] = await db.query(`
+        SELECT w.*,
+          u.name as user_name, u.email as user_email, u.phone as user_phone,
+          (SELECT COUNT(*) FROM appointments a
+           WHERE a.user_id = w.user_id AND a.barber_id = w.barber_id
+             AND a.status = 'completed') as haircut_count
+        FROM waitlist_entries w
+        LEFT JOIN users u ON w.user_id = u.id
+        WHERE w.barber_id = ? AND w.date = ? AND w.time = ? AND w.status = 'waiting'
+        ORDER BY haircut_count DESC, w.id ASC
+        LIMIT 1
+      `, [barberId, date, time]);
+      return rows.length > 0 ? rows[0] : null;
+    }
+
+    // Arrival order
+    const [rows] = await db.query(`
+      SELECT w.*, u.name as user_name, u.email as user_email, u.phone as user_phone
+      FROM waitlist_entries w
+      LEFT JOIN users u ON w.user_id = u.id
+      WHERE w.barber_id = ? AND w.date = ? AND w.time = ? AND w.status = 'waiting'
+      ORDER BY w.id ASC
+      LIMIT 1
+    `, [barberId, date, time]);
+    return rows.length > 0 ? rows[0] : null;
   }
 
   // Rule 4: Full waitlist for barber view — returns ordered list with position, name, time in queue
@@ -353,12 +343,12 @@ class Waitlist {
     }
   }
 
-  static async notifyEntry(id) {
-    await pool.query(
+  static async notifyEntry(id, db = pool) {
+    await db.query(
       `UPDATE waitlist_entries SET status = 'notified', notified_at = NOW(), updated_at = NOW() WHERE id = ?`,
       [id]
     );
-    return await this.findById(id);
+    return await this.findById(id, db);
   }
 
   static async findExpiredNotified(timeoutMinutes) {
@@ -376,13 +366,13 @@ class Waitlist {
     }
   }
 
-  static async updateStatus(id, status) {
-    const [result] = await pool.query(
+  static async updateStatus(id, status, db = pool) {
+    const [result] = await db.query(
       'UPDATE waitlist_entries SET status = ?, updated_at = NOW() WHERE id = ?',
       [status, id]
     );
     if (result.affectedRows === 0) return null;
-    return await this.findById(id);
+    return await this.findById(id, db);
   }
 }
 

@@ -1,30 +1,25 @@
 const pool = require('../database');
 
 class Unavailability {
-  static async create(data) {
+  static async create(data, db = pool) {
     const { barberId, startDate, endDate, startTime, endTime, reason, action } = data;
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        `INSERT INTO unavailabilities (barber_id, start_date, end_date, start_time, end_time, reason, action, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-        [barberId, startDate, endDate, startTime, endTime, reason, action]
-      );
-      
-      return {
-        id: result.insertId,
-        barberId,
-        startDate,
-        endDate,
-        startTime,
-        endTime,
-        reason,
-        action
-      };
-    } finally {
-      connection.release();
-    }
+
+    const [result] = await db.query(
+      `INSERT INTO unavailabilities (barber_id, start_date, end_date, start_time, end_time, reason, action, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+      [barberId, startDate, endDate, startTime, endTime, reason, action]
+    );
+
+    return {
+      id: result.insertId,
+      barberId,
+      startDate,
+      endDate,
+      startTime,
+      endTime,
+      reason,
+      action
+    };
   }
 
   static async findById(id) {

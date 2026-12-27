@@ -51,21 +51,16 @@ class Service {
   /**
    * Buscar serviço por ID
    * @param {Number} id - ID do serviço
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do serviço ou null
    */
-  static async findById(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [rows] = await connection.query(
-        'SELECT * FROM services WHERE id = ?',
-        [id]
-      );
-      
-      return rows.length > 0 ? rows[0] : null;
-    } finally {
-      connection.release();
-    }
+  static async findById(id, db = pool) {
+    const [rows] = await db.query(
+      'SELECT * FROM services WHERE id = ?',
+      [id]
+    );
+
+    return rows.length > 0 ? rows[0] : null;
   }
 
   /**

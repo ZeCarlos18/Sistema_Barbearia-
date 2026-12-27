@@ -1,31 +1,26 @@
 const pool = require('../database');
 
 class Notification {
-  static async create(data) {
+  static async create(data, db = pool) {
     const { userId, barberId, type, title, message, relatedAppointmentId, status, channel } = data;
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        `INSERT INTO notifications (user_id, barber_id, type, channel, title, message, related_appointment_id, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-        [userId, barberId, type, channel || 'push', title, message, relatedAppointmentId, status || 'unread']
-      );
-      
-      return {
-        id: result.insertId,
-        userId,
-        barberId,
-        type,
-        channel: channel || 'push',
-        title,
-        message,
-        relatedAppointmentId,
-        status: status || 'unread'
-      };
-    } finally {
-      connection.release();
-    }
+
+    const [result] = await db.query(
+      `INSERT INTO notifications (user_id, barber_id, type, channel, title, message, related_appointment_id, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+      [userId, barberId, type, channel || 'push', title, message, relatedAppointmentId, status || 'unread']
+    );
+
+    return {
+      id: result.insertId,
+      userId,
+      barberId,
+      type,
+      channel: channel || 'push',
+      title,
+      message,
+      relatedAppointmentId,
+      status: status || 'unread'
+    };
   }
 
   static async findByUserId(userId) {

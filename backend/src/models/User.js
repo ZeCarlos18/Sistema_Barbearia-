@@ -6,10 +6,11 @@ class User {
   /**
    * Criar novo usuário no banco de dados
    * @param {Object} userData - Dados do usuário {email, password, name, phone, role, availableDays, startTime, endTime, photoUrl}
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do usuário criado
    */
 
-  static async create(userData) {
+  static async create(userData, db = pool) {
     const { 
       email, 
       password, 
@@ -22,29 +23,23 @@ class User {
       photoUrl = null
     } = userData;
     
-    const connection = await pool.getConnection();
-    
-    try {
-      const [existingUser] = await connection.query(
-        'SELECT id FROM users WHERE email = ?',
-        [email]
-      );
-      
-      if (existingUser.length > 0) throw new Error('EMAIL_ALREADY_EXISTS');
-      
-      const hashedPassword = await bcryptjs.hash(password, 10);
-      
-      const [result] = await connection.query(
-        `INSERT INTO users 
-        (name, email, password, phone, role, available_days, start_time, end_time, photo_url, created_at, updated_at) 
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-        [name, email, hashedPassword, phone, role, availableDays, startTime, endTime, photoUrl]
-      );
-      
-      return { id: result.insertId, name, email, phone, role, createdAt: new Date() };
-    } finally {
-      connection.release();
-    }
+    const [existingUser] = await db.query(
+      'SELECT id FROM users WHERE email = ?',
+      [email]
+    );
+
+    if (existingUser.length > 0) throw new Error('EMAIL_ALREADY_EXISTS');
+
+    const hashedPassword = await bcryptjs.hash(password, 10);
+
+    const [result] = await db.query(
+      `INSERT INTO users
+      (name, email, password, phone, role, available_days, start_time, end_time, photo_url, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+      [name, email, hashedPassword, phone, role, availableDays, startTime, endTime, photoUrl]
+    );
+
+    return { id: result.insertId, name, email, phone, role, createdAt: new Date() };
   }
 
   /**
@@ -52,23 +47,19 @@ class User {
    * Usado no registro manual de agendamentos (RF26), quando o cliente agenda por
    * telefone, WhatsApp ou presencialmente e pode não possuir conta no sistema.
    * @param {Object} data - {name, phone}
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} { user, created } - usuário encontrado/criado e se foi criado agora
    */
-  static async findOrCreateClient({ name, phone }) {
-    const connection = await pool.getConnection();
-    try {
-      if (phone) {
-        const [existing] = await connection.query(
-          'SELECT id, name, email, phone, role FROM users WHERE phone = ?',
-          [phone]
-        );
+  static async findOrCreateClient({ name, phone }, db = pool) {
+    if (phone) {
+      const [existing] = await db.query(
+        'SELECT id, name, email, phone, role FROM users WHERE phone = ?',
+        [phone]
+      );
 
-        if (existing.length > 0) {
-          return { user: existing[0], created: false };
-        }
+      if (existing.length > 0) {
+        return { user: existing[0], created: false };
       }
-    } finally {
-      connection.release();
     }
 
     // Cliente não encontrado: cria um cadastro mínimo (login por senha não é o objetivo aqui,
@@ -82,7 +73,7 @@ class User {
       password: randomPassword,
       phone,
       role: 'client'
-    });
+    }, db);
 
     return {
       user: { id: created.id, name: created.name, email: created.email, phone, role: 'client' },
