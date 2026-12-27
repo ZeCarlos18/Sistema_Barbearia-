@@ -8,26 +8,20 @@ class Service {
    */
   static async create(serviceData) {
     const { name, description, price, duration } = serviceData;
-    
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        'INSERT INTO services (name, description, price, duration, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())',
-        [name, description, price, duration]
-      );
-      
-      return {
-        id: result.insertId,
-        name,
-        description,
-        price,
-        duration,
-        createdAt: new Date()
-      };
-    } finally {
-      connection.release();
-    }
+
+    const [result] = await pool.query(
+      'INSERT INTO services (name, description, price, duration, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())',
+      [name, description, price, duration]
+    );
+
+    return {
+      id: result.insertId,
+      name,
+      description,
+      price,
+      duration,
+      createdAt: new Date()
+    };
   }
 
   /**
@@ -35,17 +29,11 @@ class Service {
    * @returns {Array} Lista de serviços
    */
   static async findAll() {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [rows] = await connection.query(
-        'SELECT * FROM services ORDER BY name ASC'
-      );
-      
-      return rows;
-    } finally {
-      connection.release();
-    }
+    const [rows] = await pool.query(
+      'SELECT * FROM services ORDER BY name ASC'
+    );
+
+    return rows;
   }
 
   /**
@@ -90,18 +78,12 @@ class Service {
    * @returns {Boolean} True se deletado com sucesso
    */
   static async delete(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        'DELETE FROM services WHERE id = ?',
-        [id]
-      );
-      
-      return result.affectedRows > 0;
-    } finally {
-      connection.release();
-    }
+    const [result] = await pool.query(
+      'DELETE FROM services WHERE id = ?',
+      [id]
+    );
+
+    return result.affectedRows > 0;
   }
 }
 

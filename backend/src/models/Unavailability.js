@@ -23,24 +23,16 @@ class Unavailability {
   }
 
   static async findById(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [rows] = await connection.query(
-        'SELECT * FROM unavailabilities WHERE id = ?',
-        [id]
-      );
-      return rows.length > 0 ? rows[0] : null;
-    } finally {
-      connection.release();
-    }
+    const [rows] = await pool.query(
+      'SELECT * FROM unavailabilities WHERE id = ?',
+      [id]
+    );
+    return rows.length > 0 ? rows[0] : null;
   }
 
   static async findByBarberId(barberId) {
-    const connection = await pool.getConnection();
-    
     try {
-      const [rows] = await connection.query(
+      const [rows] = await pool.query(
         'SELECT * FROM unavailabilities WHERE barber_id = ? ORDER BY start_date DESC, start_time DESC',
         [barberId]
       );
@@ -51,46 +43,38 @@ class Unavailability {
       }
 
       throw error;
-    } finally {
-      connection.release();
     }
   }
 
   static async findConflictingAppointments(barberId, startDate, endDate, startTime, endTime) {
-    const connection = await pool.getConnection();
-    
-    try {
-      let query = `
-        SELECT a.id, a.user_id, a.date, a.time, u.name as user_name, u.email as user_email, s.name as service_name
-        FROM appointments a
-        LEFT JOIN users u ON a.user_id = u.id
-        LEFT JOIN services s ON a.service_id = s.id
-        WHERE a.barber_id = ? AND a.status IN ('confirmed', 'completed')
-      `;
-      
-      const params = [barberId];
-      
-      if (startDate === endDate) {
-        query += ` AND a.date = ?`;
-        params.push(startDate);
-        
-        if (startTime && endTime && startTime !== endTime) {
-          query += ` AND TIME(a.time) BETWEEN ? AND ?`;
-          params.push(startTime, endTime);
-        } else if (startTime && endTime && startTime === endTime) {
-          query += ` AND TIME(a.time) = ?`;
-          params.push(startTime);
-        }
-      } else {
-        query += ` AND a.date BETWEEN ? AND ?`;
-        params.push(startDate, endDate);
+    let query = `
+      SELECT a.id, a.user_id, a.date, a.time, u.name as user_name, u.email as user_email, s.name as service_name
+      FROM appointments a
+      LEFT JOIN users u ON a.user_id = u.id
+      LEFT JOIN services s ON a.service_id = s.id
+      WHERE a.barber_id = ? AND a.status IN ('confirmed', 'completed')
+    `;
+
+    const params = [barberId];
+
+    if (startDate === endDate) {
+      query += ` AND a.date = ?`;
+      params.push(startDate);
+
+      if (startTime && endTime && startTime !== endTime) {
+        query += ` AND TIME(a.time) BETWEEN ? AND ?`;
+        params.push(startTime, endTime);
+      } else if (startTime && endTime && startTime === endTime) {
+        query += ` AND TIME(a.time) = ?`;
+        params.push(startTime);
       }
-      
-      const [rows] = await connection.query(query, params);
-      return rows;
-    } finally {
-      connection.release();
+    } else {
+      query += ` AND a.date BETWEEN ? AND ?`;
+      params.push(startDate, endDate);
     }
+
+    const [rows] = await pool.query(query, params);
+    return rows;
   }
 
   static async update(id, data) {
@@ -106,22 +90,14 @@ class Unavailability {
   }
 
   static async delete(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        'DELETE FROM unavailabilities WHERE id = ?',
-        [id]
-      );
-      return result.affectedRows > 0;
-    } finally {
-      connection.release();
-    }
+    const [result] = await pool.query(
+      'DELETE FROM unavailabilities WHERE id = ?',
+      [id]
+    );
+    return result.affectedRows > 0;
   }
 
   static async findActiveUnavailabilities(barberId, date, time) {
-    const connection = await pool.getConnection();
-    
     try {
       let query = `SELECT * FROM unavailabilities WHERE barber_id = ? AND start_date <= ? AND end_date >= ?`;
       const params = [barberId, date, date];
@@ -134,7 +110,7 @@ class Unavailability {
         // no extra params needed
       }
 
-      const [rows] = await connection.query(query, params);
+      const [rows] = await pool.query(query, params);
       return rows;
     } catch (error) {
       if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_TABLE_ERROR') {
@@ -142,8 +118,6 @@ class Unavailability {
       }
 
       throw error;
-    } finally {
-      connection.release();
     }
   }
 }

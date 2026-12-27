@@ -87,18 +87,12 @@ class User {
    * @returns {Object} Dados do usuário ou null
    */
   static async findByEmail(email) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [users] = await connection.query(
-        'SELECT id, name, email, password, role FROM users WHERE email = ?',
-        [email]
-      );
-      
-      return users.length > 0 ? users[0] : null;
-    } finally {
-      connection.release();
-    }
+    const [users] = await pool.query(
+      'SELECT id, name, email, password, role FROM users WHERE email = ?',
+      [email]
+    );
+
+    return users.length > 0 ? users[0] : null;
   }
 
   /**
@@ -107,18 +101,12 @@ class User {
    * @returns {Object} Dados do usuário ou null
    */
   static async findByName(name) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [users] = await connection.query(
-        'SELECT id, name FROM users WHERE name = ?',
-        [name]
-      );
-      
-      return users.length > 0 ? users[0] : null;
-    } finally {
-      connection.release();
-    }
+    const [users] = await pool.query(
+      'SELECT id, name FROM users WHERE name = ?',
+      [name]
+    );
+
+    return users.length > 0 ? users[0] : null;
   }
   
   /**
@@ -127,18 +115,12 @@ class User {
    * @returns {Object} Dados do usuário ou null
    */
   static async findById(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [users] = await connection.query(
-        'SELECT id, name, email, phone, role, active, created_at FROM users WHERE id = ?',
-        [id]
-      );
-      
-      return users.length > 0 ? users[0] : null;
-    } finally {
-      connection.release();
-    }
+    const [users] = await pool.query(
+      'SELECT id, name, email, phone, role, active, created_at FROM users WHERE id = ?',
+      [id]
+    );
+
+    return users.length > 0 ? users[0] : null;
   }
 
   /**
@@ -156,17 +138,11 @@ class User {
    * @returns {Array} Lista de usuários
    */
   static async getAll() {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [users] = await connection.query(
-        'SELECT id, name, email, created_at FROM users'
-      );
-      
-      return users;
-    } finally {
-      connection.release();
-    }
+    const [users] = await pool.query(
+      'SELECT id, name, email, created_at FROM users'
+    );
+
+    return users;
   }
 
   /**
@@ -175,36 +151,24 @@ class User {
    * @returns {Array} Lista de usuários com a role especificada
    */
   static async findByRole(role, options = {}) {
-    const connection = await pool.getConnection();
-    
-    try {
-      let sql = 'SELECT id, name, email, phone, role, active, created_at FROM users WHERE role = ?';
-      const params = [role];
+    let sql = 'SELECT id, name, email, phone, role, active, created_at FROM users WHERE role = ?';
+    const params = [role];
 
-      if (role === 'barber' && !options.includeInactive) {
-        sql += ' AND active = 1';
-      }
-
-      const [users] = await connection.query(sql, params);
-      return users;
-    } finally {
-      connection.release();
+    if (role === 'barber' && !options.includeInactive) {
+      sql += ' AND active = 1';
     }
+
+    const [users] = await pool.query(sql, params);
+    return users;
   }
 
   static async updateActive(id, active) {
-    const connection = await pool.getConnection();
+    const [result] = await pool.query(
+      'UPDATE users SET active = ?, updated_at = NOW() WHERE id = ?',
+      [active ? 1 : 0, id]
+    );
 
-    try {
-      const [result] = await connection.query(
-        'UPDATE users SET active = ?, updated_at = NOW() WHERE id = ?',
-        [active ? 1 : 0, id]
-      );
-
-      return result.affectedRows > 0;
-    } finally {
-      connection.release();
-    }
+    return result.affectedRows > 0;
   }
 
   /**
@@ -213,18 +177,12 @@ class User {
    * @returns {Object} Dados do usuário ou null
    */
   static async findByPhone(phone) {
-    const connection = await pool.getConnection();
+    const [users] = await pool.query(
+      'SELECT id, name, email, phone FROM users WHERE phone = ?',
+      [phone]
+    );
 
-    try {
-      const [users] = await connection.query(
-        'SELECT id, name, email, phone FROM users WHERE phone = ?',
-        [phone]
-      );
-
-      return users.length > 0 ? users[0] : null;
-    } finally {
-      connection.release();
-    }
+    return users.length > 0 ? users[0] : null;
   }
 
   /**
@@ -235,87 +193,81 @@ class User {
    */
   static async update(id, updateData) {
     const { name, email, phone, password } = updateData;
-    
-    const connection = await pool.getConnection();
-    
-    try {
-      // Verificar se o usuário existe
-      const [existingUser] = await connection.query(
-        'SELECT id, name, email, phone FROM users WHERE id = ?',
-        [id]
-      );
-      
-      if (existingUser.length === 0) {
-        throw new Error('USER_NOT_FOUND');
-      }
-      
-      // Verificar duplicatas para email e phone, excluindo o próprio usuário
-      if (email) {
-        const [emailCheck] = await connection.query(
-          'SELECT id FROM users WHERE email = ? AND id != ?',
-          [email, id]
-        );
-        if (emailCheck.length > 0) {
-          throw new Error('EMAIL_ALREADY_EXISTS');
-        }
-      }
-      
-      if (phone) {
-        const [phoneCheck] = await connection.query(
-          'SELECT id FROM users WHERE phone = ? AND id != ?',
-          [phone, id]
-        );
-        if (phoneCheck.length > 0) {
-          throw new Error('PHONE_ALREADY_EXISTS');
-        }
-      }
-      
-      // Preparar query de update
-      let updateFields = [];
-      let updateValues = [];
-      
-      if (name !== undefined) {
-        updateFields.push('name = ?');
-        updateValues.push(name);
-      }
-      
-      if (email !== undefined) {
-        updateFields.push('email = ?');
-        updateValues.push(email);
-      }
-      
-      if (phone !== undefined) {
-        updateFields.push('phone = ?');
-        updateValues.push(phone);
-      }
-      
-      if (password) {
-        const hashedPassword = await bcryptjs.hash(password, 10);
-        updateFields.push('password = ?');
-        updateValues.push(hashedPassword);
-      }
-      
-      if (updateFields.length === 0) {
-        throw new Error('NO_FIELDS_TO_UPDATE');
-      }
-      
-      updateFields.push('updated_at = NOW()');
-      updateValues.push(id);
-      
-      const query = `UPDATE users SET ${updateFields.join(', ')} WHERE id = ?`;
-      
-      await connection.query(query, updateValues);
-      
-      // Retornar dados atualizados
-      const [updatedUser] = await connection.query(
-        'SELECT id, name, email, phone, updated_at FROM users WHERE id = ?',
-        [id]
-      );
-      
-      return updatedUser[0];
-    } finally {
-      connection.release();
+
+    // Verificar se o usuário existe
+    const [existingUser] = await pool.query(
+      'SELECT id, name, email, phone FROM users WHERE id = ?',
+      [id]
+    );
+
+    if (existingUser.length === 0) {
+      throw new Error('USER_NOT_FOUND');
     }
+
+    // Verificar duplicatas para email e phone, excluindo o próprio usuário
+    if (email) {
+      const [emailCheck] = await pool.query(
+        'SELECT id FROM users WHERE email = ? AND id != ?',
+        [email, id]
+      );
+      if (emailCheck.length > 0) {
+        throw new Error('EMAIL_ALREADY_EXISTS');
+      }
+    }
+
+    if (phone) {
+      const [phoneCheck] = await pool.query(
+        'SELECT id FROM users WHERE phone = ? AND id != ?',
+        [phone, id]
+      );
+      if (phoneCheck.length > 0) {
+        throw new Error('PHONE_ALREADY_EXISTS');
+      }
+    }
+
+    // Preparar query de update
+    let updateFields = [];
+    let updateValues = [];
+
+    if (name !== undefined) {
+      updateFields.push('name = ?');
+      updateValues.push(name);
+    }
+
+    if (email !== undefined) {
+      updateFields.push('email = ?');
+      updateValues.push(email);
+    }
+
+    if (phone !== undefined) {
+      updateFields.push('phone = ?');
+      updateValues.push(phone);
+    }
+
+    if (password) {
+      const hashedPassword = await bcryptjs.hash(password, 10);
+      updateFields.push('password = ?');
+      updateValues.push(hashedPassword);
+    }
+
+    if (updateFields.length === 0) {
+      throw new Error('NO_FIELDS_TO_UPDATE');
+    }
+
+    updateFields.push('updated_at = NOW()');
+    updateValues.push(id);
+
+    const query = `UPDATE users SET ${updateFields.join(', ')} WHERE id = ?`;
+
+    await pool.query(query, updateValues);
+
+    // Retornar dados atualizados
+    const [updatedUser] = await pool.query(
+      'SELECT id, name, email, phone, updated_at FROM users WHERE id = ?',
+      [id]
+    );
+
+    return updatedUser[0];
   }
 
   /**
@@ -324,18 +276,12 @@ class User {
    * @returns {Object} Dados completos do usuário
    */
   static async findByIdWithPassword(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [users] = await connection.query(
-        'SELECT id, name, email, password, phone FROM users WHERE id = ?',
-        [id]
-      );
-      
-      return users.length > 0 ? users[0] : null;
-    } finally {
-      connection.release();
-    }
+    const [users] = await pool.query(
+      'SELECT id, name, email, password, phone FROM users WHERE id = ?',
+      [id]
+    );
+
+    return users.length > 0 ? users[0] : null;
   }
 
   /**
@@ -366,18 +312,12 @@ class User {
    * @returns {Boolean} True se excluído, false se não encontrado
    */
   static async delete(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        'DELETE FROM users WHERE id = ?',
-        [id]
-      );
-      
-      return result.affectedRows > 0;
-    } finally {
-      connection.release();
-    }
+    const [result] = await pool.query(
+      'DELETE FROM users WHERE id = ?',
+      [id]
+    );
+
+    return result.affectedRows > 0;
   }
 }
 
