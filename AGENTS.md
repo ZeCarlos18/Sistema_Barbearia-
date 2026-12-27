@@ -62,7 +62,7 @@ Cada pessoa trabalha na sua área e no seu arquivo de tarefas. Os detalhes de ca
 - **TE-8** (MOR-01, MOR-02, MOR-05): Limpeza do front
 - **TE-9** (QUA-01, QUA-05, QUA-08, QUA-11, QUA-15, QUA-16, QUA-17, QUA-19, QUA-13, AUT-06, AUT-08, DAD-08, ARQ-07, UX-02, SEG-03, SEG-08): Metades de tela dos contratos BE/FE
 
-> **JC-8/ARQ-01 é pré-requisito:** travar o build (locks + versões) deve ser feito primeiro, pois destrava os clones limpos de todos.
+> **JC-8/ARQ-01 é recomendado cedo, mas não é pré-requisito:** padroniza as versões instaladas em clones novos, no CI e no deploy. As três pessoas podem trabalhar em paralelo desde o início.
 
 ## 5. Limites
 - Trabalhe só nas suas tarefas e nas suas pastas.
