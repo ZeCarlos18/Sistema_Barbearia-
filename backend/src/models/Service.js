@@ -76,23 +76,17 @@ class Service {
    */
   static async update(id, serviceData) {
     const { name, description, price, duration } = serviceData;
-    
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        'UPDATE services SET name = ?, description = ?, price = ?, duration = ?, updated_at = NOW() WHERE id = ?',
-        [name, description, price, duration, id]
-      );
-      
-      if (result.affectedRows === 0) {
-        return null;
-      }
-      
-      return await this.findById(id);
-    } finally {
-      connection.release();
+
+    const [result] = await pool.query(
+      'UPDATE services SET name = ?, description = ?, price = ?, duration = ?, updated_at = NOW() WHERE id = ?',
+      [name, description, price, duration, id]
+    );
+
+    if (result.affectedRows === 0) {
+      return null;
     }
+
+    return await this.findById(id);
   }
 
   /**

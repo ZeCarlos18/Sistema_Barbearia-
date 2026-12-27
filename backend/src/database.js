@@ -11,7 +11,8 @@ const pool = mysql.createPool({
   ...buildMysqlConfig({ database: process.env.DB_NAME || 'barbearia_db' }),
   waitForConnections: true,
   connectionLimit: 10,
-  queueLimit: 0,
+  // Requisições que podem esperar por uma conexão livre; acima disso, falham na hora
+  queueLimit: 100,
   enableKeepAlive: true
 });
 

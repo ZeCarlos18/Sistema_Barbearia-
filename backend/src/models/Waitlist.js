@@ -354,16 +354,11 @@ class Waitlist {
   }
 
   static async notifyEntry(id) {
-    const connection = await pool.getConnection();
-    try {
-      await connection.query(
-        `UPDATE waitlist_entries SET status = 'notified', notified_at = NOW(), updated_at = NOW() WHERE id = ?`,
-        [id]
-      );
-      return await this.findById(id);
-    } finally {
-      connection.release();
-    }
+    await pool.query(
+      `UPDATE waitlist_entries SET status = 'notified', notified_at = NOW(), updated_at = NOW() WHERE id = ?`,
+      [id]
+    );
+    return await this.findById(id);
   }
 
   static async findExpiredNotified(timeoutMinutes) {
@@ -382,17 +377,12 @@ class Waitlist {
   }
 
   static async updateStatus(id, status) {
-    const connection = await pool.getConnection();
-    try {
-      const [result] = await connection.query(
-        'UPDATE waitlist_entries SET status = ?, updated_at = NOW() WHERE id = ?',
-        [status, id]
-      );
-      if (result.affectedRows === 0) return null;
-      return await this.findById(id);
-    } finally {
-      connection.release();
-    }
+    const [result] = await pool.query(
+      'UPDATE waitlist_entries SET status = ?, updated_at = NOW() WHERE id = ?',
+      [status, id]
+    );
+    if (result.affectedRows === 0) return null;
+    return await this.findById(id);
   }
 }
 

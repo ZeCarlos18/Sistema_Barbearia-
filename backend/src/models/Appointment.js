@@ -9,38 +9,32 @@ class Appointment {
    */
   static async create(appointmentData) {
     const { userId, barberId, serviceId, date, time, price: providedPrice } = appointmentData;
-    
-    const connection = await pool.getConnection();
-    
-    try {
-      let price = providedPrice;
-      if (price === undefined || price === null) {
-        const service = await Service.findById(serviceId);
-        if (!service) {
-          throw new Error('Serviço não encontrado.');
-        }
-        price = service.price;
-      }
 
-      const [result] = await connection.query(
-        "INSERT INTO appointments (user_id, barber_id, service_id, price, date, time, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'confirmed', NOW(), NOW())",
-        [userId, barberId, serviceId, price, date, time]
-      );
-      
-      return {
-        id: result.insertId,
-        userId,
-        barberId,
-        serviceId,
-        price,
-        date,
-        time,
-        status: 'confirmed',
-        createdAt: new Date()
-      };
-    } finally {
-      connection.release();
+    let price = providedPrice;
+    if (price === undefined || price === null) {
+      const service = await Service.findById(serviceId);
+      if (!service) {
+        throw new Error('Serviço não encontrado.');
+      }
+      price = service.price;
     }
+
+    const [result] = await pool.query(
+      "INSERT INTO appointments (user_id, barber_id, service_id, price, date, time, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'confirmed', NOW(), NOW())",
+      [userId, barberId, serviceId, price, date, time]
+    );
+
+    return {
+      id: result.insertId,
+      userId,
+      barberId,
+      serviceId,
+      price,
+      date,
+      time,
+      status: 'confirmed',
+      createdAt: new Date()
+    };
   }
 
   /**
@@ -311,22 +305,16 @@ class Appointment {
    * @returns {Object} Dados do agendamento atualizado
    */
   static async updateStatus(id, status) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        'UPDATE appointments SET status = ?, updated_at = NOW() WHERE id = ?',
-        [status, id]
-      );
-      
-      if (result.affectedRows === 0) {
-        return null;
-      }
-      
-      return await this.findById(id);
-    } finally {
-      connection.release();
+    const [result] = await pool.query(
+      'UPDATE appointments SET status = ?, updated_at = NOW() WHERE id = ?',
+      [status, id]
+    );
+
+    if (result.affectedRows === 0) {
+      return null;
     }
+
+    return await this.findById(id);
   }
 
   /**

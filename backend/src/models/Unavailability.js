@@ -100,19 +100,14 @@ class Unavailability {
 
   static async update(id, data) {
     const { startDate, endDate, startTime, endTime, reason, action } = data;
-    const connection = await pool.getConnection();
-    
-    try {
-      await connection.query(
-        `UPDATE unavailabilities SET start_date = ?, end_date = ?, start_time = ?, end_time = ?, reason = ?, action = ?, updated_at = NOW()
-         WHERE id = ?`,
-        [startDate, endDate, startTime, endTime, reason, action, id]
-      );
-      
-      return await this.findById(id);
-    } finally {
-      connection.release();
-    }
+
+    await pool.query(
+      `UPDATE unavailabilities SET start_date = ?, end_date = ?, start_time = ?, end_time = ?, reason = ?, action = ?, updated_at = NOW()
+       WHERE id = ?`,
+      [startDate, endDate, startTime, endTime, reason, action, id]
+    );
+
+    return await this.findById(id);
   }
 
   static async delete(id) {
