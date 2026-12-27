@@ -37,3 +37,7 @@ database/local*
 # Misc
 .cache/
 temp/
+
+# Auditoria privada — NAO versionar no repositorio publico
+.privado/
+AUDITORIA.md
