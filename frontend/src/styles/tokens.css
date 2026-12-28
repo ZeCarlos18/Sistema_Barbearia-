@@ -1,0 +1,73 @@
+:root {
+  /* Papel, tinta e carimbo: as cores do bilhete. */
+  --ink: #10243b;
+  --paper: #ffffff;
+  --tint: #eaf1f6;
+
+  --bg: #d5e4ee;
+  --surface: var(--paper);
+  --surface-2: var(--tint);
+  --line: #a8becd;
+  --border: var(--ink);
+  --divider: 3px dotted var(--line);
+
+  --text: var(--ink);
+  --text-muted: #46596e;
+
+  --action: var(--ink);
+  --action-hover: #1f3f62;
+  --on-action: var(--paper);
+
+  /* Vermelho vivo só no que é agora e no botão que confirma um horário. */
+  --accent: #c4281a;
+  --accent-hover: #a81f13;
+  --danger: #a81f13;
+  --focus: var(--accent);
+
+  --font: 'Sofia Sans Variable', system-ui, sans-serif;
+  --font-display: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
+  --text-12: 0.75rem;
+  --text-14: 0.875rem;
+  --text-16: 1rem;
+  --text-18: 1.125rem;
+  --text-20: 1.25rem;
+  --text-24: 1.5rem;
+  --text-28: 1.75rem;
+  --text-32: 2rem;
+  --text-36: 2.25rem;
+  --text-44: 2.75rem;
+  --title: 3.25rem;
+
+  --space-4: 0.25rem;
+  --space-8: 0.5rem;
+  --space-12: 0.75rem;
+  --space-16: 1rem;
+  --space-24: 1.5rem;
+  --space-32: 2rem;
+  --space-48: 3rem;
+
+  --radius-field: 4px;
+  --radius-card: 0;
+  --notch: 10px;
+
+  --target: 44px;
+  --control: 48px;
+  --top-height: 88px;
+  --nav-height: 72px;
+  --content: 1440px;
+  --gutter: 18px;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --title: 4rem;
+    --gutter: 28px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --title: 5.25rem;
+    --gutter: 44px;
+  }
+}

@@ -1,0 +1,40 @@
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--line);
+}
+
+.stat {
+  padding: var(--space-16);
+  background: var(--surface);
+}
+
+.stat:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.stat dt {
+  color: var(--text-muted);
+  font-size: var(--text-14);
+}
+
+.stat dd {
+  font-size: var(--text-24);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  .row {
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    grid-template-columns: none;
+  }
+
+  .stat:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}

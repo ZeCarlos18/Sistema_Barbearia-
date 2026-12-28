@@ -1,0 +1,119 @@
+.ticket {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text);
+}
+
+.main,
+.stub {
+  min-width: 0;
+  padding: 18px 20px;
+  background: var(--sheet, var(--paper));
+}
+
+.main {
+  flex: 1;
+}
+
+/* Um pixel por baixo da outra parte: sem isso, telas com zoom mostram um fio na emenda. */
+.stub {
+  position: relative;
+  margin-top: -1px;
+}
+
+/* Meias-luas no encontro das duas partes, recortadas de verdade para servir em qualquer fundo. */
+.torn .main {
+  mask:
+    radial-gradient(circle var(--notch) at 0 100%, #0000 97%, #000),
+    radial-gradient(circle var(--notch) at 100% 100%, #0000 97%, #000);
+  mask-composite: intersect;
+}
+
+.torn .stub {
+  mask:
+    radial-gradient(circle var(--notch) at 0 0, #0000 97%, #000),
+    radial-gradient(circle var(--notch) at 100% 0, #0000 97%, #000);
+  mask-composite: intersect;
+}
+
+.torn .stub::before {
+  position: absolute;
+  top: 0;
+  right: 20px;
+  left: 20px;
+  border-top: 3px dotted var(--line);
+  content: '';
+}
+
+/* O bilhete da vez. Tudo o que estiver dentro passa a usar as cores claras. */
+.now {
+  --sheet: var(--accent);
+  --surface-2: var(--accent-hover);
+  --line: rgb(255 255 255 / 70%);
+  --border: var(--paper);
+  --text: var(--paper);
+  --text-muted: var(--paper);
+  --action: var(--paper);
+  --action-hover: var(--tint);
+  --on-action: var(--ink);
+  --focus: var(--paper);
+}
+
+.timeBox {
+  padding: 22px 0 24px;
+  container-type: inline-size;
+}
+
+.time {
+  display: block;
+  font: 900 min(50cqi, var(--max)) / 0.8 var(--font-display);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.frame {
+  container-type: inline-size;
+}
+
+@container (min-width: 560px) {
+  .side {
+    --notch: 14px;
+
+    flex-direction: row;
+  }
+
+  .side .main {
+    display: flex;
+    flex-direction: column;
+    padding: 30px 34px;
+    mask:
+      radial-gradient(circle var(--notch) at 100% 0, #0000 97%, #000),
+      radial-gradient(circle var(--notch) at 100% 100%, #0000 97%, #000);
+    mask-composite: intersect;
+  }
+
+  .side .stub {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    margin: 0 0 0 -1px;
+    width: min(300px, 50%);
+    padding: 30px;
+    mask:
+      radial-gradient(circle var(--notch) at 0 0, #0000 97%, #000),
+      radial-gradient(circle var(--notch) at 0 100%, #0000 97%, #000);
+    mask-composite: intersect;
+  }
+
+  .side .stub::before {
+    inset: 18px auto 18px 0;
+    border-top: 0;
+    border-left: 3px dotted var(--line);
+  }
+
+  .side .timeBox {
+    margin-top: auto;
+    padding: 28px 0 8px;
+  }
+}

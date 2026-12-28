@@ -1,225 +1,141 @@
-import React from 'react';
-import { FiBell } from 'react-icons/fi';
-import ReminderSettings from '../../components/ReminderSettings/ReminderSettings';
-import FilterTabs from '../../components/FilterTabs/FilterTabs';
+import { useState } from 'react';
+import { FiPlus } from 'react-icons/fi';
 import AppointmentCard from '../../components/AppointmentCard/AppointmentCard';
-import EmptyState from '../../components/EmptyState/EmptyState';
-import BottomNav from '../../components/BottomNav/BottomNav';
-import RemoveFromHistoryModal from '../../components/Modal/RemoveFromHistoryModal';
-import { getMyAppointments, cancelAppointment, deleteFromHistory } from '../../services/appointmentService';
-import { getStoredUser } from '../../utils/authHelper';
-import '../../styles/Client/Appointments.css';
-import { isPastAppointment } from "../../utils/dateHelper";
+import PageHeader from '../../components/PageHeader';
+import Button from '../../components/ui/Button';
+import LoadMore from '../../components/ui/LoadMore';
+import { ConfirmDialog } from '../../components/ui/Modal';
+import { AsyncView, EmptyState } from '../../components/ui/States';
+import StatusBadge from '../../components/ui/StatusBadge';
+import Tabs from '../../components/ui/Tabs';
+import { useToast } from '../../components/ui/toastContext';
+import useWide from '../../hooks/useWide';
+import { hideFromHistory } from '../../services/appointmentService';
+import { formatPlainDay, formatTime } from '../../utils/dateUtils';
+import { firstName, formatPrice } from '../../utils/format';
+import WaitlistEntries from './WaitlistEntries';
+import styles from './Client.module.css';
+import useMyAppointments from './useMyAppointments';
 
-const TABS = ['Todos', 'Próximos', 'Histórico'];
+const TABS = [
+  { value: 'upcoming', label: 'Próximos' },
+  { value: 'history', label: 'Histórico' },
+];
 
-export default function Appointments({ onNavigate, onLogout }) {
-  const [activeTab, setActiveTab] = React.useState('Todos');
-  const [appointments, setAppointments] = React.useState([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState(null);
-  const user = getStoredUser();
-  const [reminderOpen, setReminderOpen] = React.useState(false);
-  const [reminderSettings, setReminderSettings] = React.useState(() => {
-    try {
-      const raw = localStorage.getItem('reminderSettings');
-      return raw ? JSON.parse(raw) : { lead: '1h', appChannel: true, emailChannel: false };
-    } catch (e) {
-      return { lead: '1h', appChannel: true, emailChannel: false };
-    }
-  });
+const canHide = ({ status }) => status === 'completed' || status === 'cancelled';
 
-  /**
-   * Efeito: Buscar agendamentos ao carregar a página
-   */
-  React.useEffect(() => {
-    async function loadAppointments() {
-      try {
-        setIsLoading(true);
-        setError(null);
-        const data = await getMyAppointments();
-        
-        // Transformar dados da API para o formato esperado pelo frontend
-        const transformedData = data.map(apt => ({
-          id: apt.id,
-          serviceName: apt.service_name || 'Serviço',
-          barberName: apt.barber_name || 'Barbeiro',
-          date: apt.date,
-          time: apt.time,
-          status: transformStatus(apt.status)
-        }));
-        
-        setAppointments(transformedData);
-      } catch (err) {
-        console.error('Erro ao carregar agendamentos:', err);
-        setError(err.message || 'Erro ao carregar agendamentos');
-      } finally {
-        setIsLoading(false);
-      }
-    }
+function Upcoming({ appointments, waitlist, onChange }) {
+  return (
+    <div className={styles.sections}>
+      {appointments.length === 0 ? (
+        <EmptyState
+          title="Nenhum horário marcado"
+          action={
+            <Button full icon={FiPlus} to="/booking">
+              Agendar horário
+            </Button>
+          }
+        >
+          Quando você marcar, o horário aparece aqui, com a opção de cancelar.
+        </EmptyState>
+      ) : (
+        <div className={styles.stack}>
+          {appointments.map((item) => (
+            <AppointmentCard key={item.id} appointment={item} onChange={onChange} />
+          ))}
+        </div>
+      )}
+      <WaitlistEntries entries={waitlist} onChange={onChange} />
+    </div>
+  );
+}
 
-    loadAppointments();
-  }, []);
+function History({ appointments, list, wide, onChange }) {
+  const toast = useToast();
+  const [hiding, setHiding] = useState(null);
 
-  function transformStatus(apiStatus) {
-    const statusMap = {
-      'confirmed': 'confirmado',
-      'completed': 'concluído',
-      'cancelled': 'cancelado'
-    };
-    return statusMap[apiStatus] || 'confirmado';
-  }
-
-  const filteredAppointments = React.useMemo(() => {
-    const getDateTime = (date, time) => {
-      const cleanDate = String(date).trim().substring(0, 10);
-      const cleanTime = time ? String(time).trim().substring(0, 8) : '00:00:00';
-      const parsed = new Date(`${cleanDate}T${cleanTime}`);
-      return isNaN(parsed.getTime()) ? new Date(0) : parsed;
-    };
-
-    switch (activeTab) {
-      case 'Próximos':
-        return appointments
-          .filter(apt => !isPastAppointment(apt.date, apt.time) && apt.status === 'confirmado')
-          .sort((a, b) => getDateTime(a.date, a.time) - getDateTime(b.date, b.time)); 
-
-      case 'Histórico':
-        return appointments
-          .filter(apt => isPastAppointment(apt.date, apt.time) || apt.status !== 'confirmado')
-          .sort((a, b) => getDateTime(b.date, b.time) - getDateTime(a.date, a.time)); 
-
-      default: 
-        return [...appointments].sort((a, b) => getDateTime(b.date, b.time) - getDateTime(a.date, a.time));
-    }
-  }, [activeTab, appointments]);
-
-  async function handleDeleteAppointment(appointmentId) {
-    if (!window.confirm('Tem certeza que deseja cancelar este agendamento?')) return;
-    try {
-      await cancelAppointment(appointmentId);
-      setAppointments(prev => prev.filter(apt => apt.id !== appointmentId));
-    } catch (err) {
-      alert(`Erro ao cancelar: ${err.message}`);
-    }
-  }
-
-  // --- Remover do histórico (RF28) ---
-  const [removeModalOpen, setRemoveModalOpen] = React.useState(false);
-  const [selectedToRemove, setSelectedToRemove] = React.useState(null);
-
-  function openRemoveModal(appointmentId) {
-    const apt = appointments.find(a => a.id === appointmentId);
-    if (!apt) return;
-
-    const dontAsk = localStorage.getItem('dontAskRemoveHistory') === '1';
-    if (dontAsk) {
-      // apagar sem perguntar
-      handleConfirmRemove(appointmentId);
-      return;
-    }
-
-    setSelectedToRemove(apt);
-    setRemoveModalOpen(true);
-  }
-
-  async function handleConfirmRemove(appointmentId) {
-    try {
-      await deleteFromHistory(appointmentId);
-      // Atualiza lista localmente: oculta do histórico do usuário
-      setAppointments(prev => prev.filter(apt => apt.id !== appointmentId));
-    } catch (err) {
-      // Trate erros específicos do backend (403/409)
-      const msg = err?.message || 'Erro ao remover do histórico';
-      alert(msg);
-    }
+  if (appointments.length === 0) {
+    return <EmptyState title="Nada no histórico">Seus atendimentos passados aparecem aqui.</EmptyState>;
   }
 
   return (
-    <div className="appointments-page">
-      <div className="appointments-phone">
-        <div className="appointments-shell">
-          <header className="appointments-header">
-            <div className="appointments-profile">
-              <div className="appointments-avatar" aria-hidden="true" />
-              <div className="appointments-greeting">
-                <span className="appointments-username">{user?.name || 'Usuário'}</span>
-                <span className="appointments-title">Meus Agendamentos</span>
-              </div>
+    <>
+      <ul className={styles.history}>
+        {appointments.map((item) => (
+          <li key={item.id} className={styles.past}>
+            <div className={styles.pastText}>
+              <h3>
+                {item.service_name} com {firstName(item.barber_name)}
+              </h3>
+              <p>
+                {formatPlainDay(item.date)} às {formatTime(item.time)}, {formatPrice(item.price)}
+              </p>
             </div>
-
-            <button
-              className="appointments-notification-btn"
-              onClick={() => setReminderOpen(true)}
-              type="button"
-              aria-label="Notificações"
-              title="Notificações"
-            >
-              <FiBell size={22} />
-            </button>
-            <ReminderSettings
-              isOpen={reminderOpen}
-              onClose={() => setReminderOpen(false)}
-              initial={reminderSettings}
-              onSave={(cfg) => setReminderSettings(cfg)}
-            />
-          </header>
-
-          <main className="appointments-main">
-            <FilterTabs
-              tabs={TABS}
-              activeTab={activeTab}
-              onTabChange={setActiveTab}
-            />
-
-            <section className="appointments-section">
-              {isLoading ? (
-                <EmptyState title="Carregando..." description="Buscando seus agendamentos" />
-              ) : error ? (
-                <EmptyState
-                  title="Erro ao carregar"
-                  description={error}
-                  buttonLabel="Tentar novamente"
-                  onButtonClick={() => window.location.reload()}
-                />
-              ) : filteredAppointments.length > 0 ? (
-                <div className="appointments-list">
-                  {filteredAppointments.map(appointment => (
-                    <AppointmentCard
-                      key={appointment.id}
-                      appointment={appointment}
-                      onDelete={handleDeleteAppointment}
-                      onRemoveFromHistory={openRemoveModal}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title="Nenhum agendamento"
-                  description={
-                    activeTab === 'Próximos'
-                      ? 'Você não tem agendamentos confirmados. Agende seu próximo corte!'
-                      : activeTab === 'Histórico'
-                      ? 'Você não tem histórico de agendamentos.'
-                      : 'Comece a agendar seus cortes!'
-                  }
-                  buttonLabel={activeTab !== 'Histórico' ? 'Agendar agora' : undefined}
-                  onButtonClick={activeTab !== 'Histórico' ? () => onNavigate('calendar') : undefined}
-                />
+            <StatusBadge status={item.status} />
+            <div className={styles.pastActions}>
+              <Button
+                variant={wide ? 'secondary' : 'link'}
+                to={`/booking?service=${item.service_id}&barber=${item.barber_id}`}
+              >
+                Agendar de novo
+              </Button>
+              {canHide(item) && (
+                <Button variant="subtle" aria-label="Remover do histórico" onClick={() => setHiding(item)}>
+                  Remover
+                </Button>
               )}
-            </section>
-            {/* Modal para remoção do histórico */}
-            <RemoveFromHistoryModal
-              isOpen={removeModalOpen}
-              onClose={() => setRemoveModalOpen(false)}
-              onConfirm={handleConfirmRemove}
-              appointment={selectedToRemove}
-            />
-          </main>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <LoadMore list={list} />
+      {hiding && (
+        <ConfirmDialog
+          title="Remover do histórico?"
+          confirmLabel="Remover"
+          onClose={() => setHiding(null)}
+          onConfirm={async () => {
+            await hideFromHistory(hiding.id);
+            setHiding(null);
+            toast('Removido do seu histórico.');
+            onChange();
+          }}
+        >
+          <p>O registro só deixa de aparecer para você. A barbearia continua com ele.</p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
 
-          <BottomNav active="calendar" onNavigate={onNavigate} />
-        </div>
-      </div>
-    </div>
+/** No computador os dois períodos cabem lado a lado; no celular, um por aba. */
+export default function Appointments() {
+  const wide = useWide();
+  const [tab, setTab] = useState('upcoming');
+  const state = useMyAppointments();
+
+  return (
+    <>
+      <PageHeader title="Meus horários" />
+      {!wide && <Tabs label="Período" options={TABS} value={tab} onChange={setTab} />}
+      <AsyncView state={state}>
+        {({ upcoming, history, waitlist }) => (
+          <div className={styles.periods}>
+            {(wide || tab === 'upcoming') && (
+              <section>
+                {wide && <h2>Próximos</h2>}
+                <Upcoming appointments={upcoming} waitlist={waitlist} onChange={state.reload} />
+              </section>
+            )}
+            {(wide || tab === 'history') && (
+              <section>
+                {wide && <h2>Histórico</h2>}
+                <History appointments={history} list={state.list} wide={wide} onChange={state.reload} />
+              </section>
+            )}
+          </div>
+        )}
+      </AsyncView>
+    </>
   );
 }

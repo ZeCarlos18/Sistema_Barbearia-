@@ -1,0 +1,25 @@
+.countdown {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.countdown strong {
+  font: 900 2.75rem / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: var(--space-12) 0;
+}
+
+.actions:last-child {
+  margin-bottom: 0;
+}
+
+.stacked {
+  display: grid;
+}

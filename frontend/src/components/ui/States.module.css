@@ -1,0 +1,51 @@
+.empty {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+  padding: var(--space-24);
+  border: 3px dashed var(--border);
+}
+
+.empty h3 {
+  font-size: var(--empty-title, var(--text-28));
+  line-height: 1.05;
+}
+
+.empty p {
+  max-width: 52ch;
+}
+
+.empty > a,
+.empty > button {
+  margin-top: var(--space-8);
+}
+
+.loading {
+  display: grid;
+  gap: var(--space-8);
+}
+
+/* Bilhete em branco: a hora à esquerda e duas linhas de texto. */
+.bone {
+  height: 76px;
+  background:
+    linear-gradient(var(--line) 0 0) 20px 50% / 70px 34px,
+    linear-gradient(var(--line) 0 0) 108px 20px / min(176px, 45%) 16px,
+    linear-gradient(var(--line) 0 0) 108px 46px / min(112px, 30%) 12px,
+    var(--surface);
+  background-repeat: no-repeat;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+.more {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: center;
+  padding-top: var(--space-16);
+}

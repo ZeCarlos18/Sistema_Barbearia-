@@ -1,42 +1,42 @@
-import { apiFetch } from './apiClient';
+import { apiFetch, fetchPage, sendJson } from './apiClient';
 
-export async function getMyAppointments() {
-  const payload = await apiFetch('/api/appointments/my');
-  return payload.data || payload.appointments || [];
+/** Do mais distante no futuro ao mais antigo. */
+export function getMyAppointments(page) {
+  return fetchPage('/api/appointments/my', page);
 }
 
-export async function cancelAppointment(appointmentId) {
-  if (!appointmentId) throw new Error('ID do agendamento é obrigatório');
-
-  const payload = await apiFetch(`/api/appointments/${appointmentId}/cancel`, {
-    method: 'PUT'
-  });
-
-  return payload;
+export async function getAppointmentsByDate(date) {
+  const payload = await apiFetch(`/api/appointments/date/${date}`);
+  return payload.data || [];
 }
 
-export async function deleteFromHistory(appointmentId) {
-  if (!appointmentId) throw new Error('ID do agendamento é obrigatório');
-
-  const payload = await apiFetch(`/api/appointments/${appointmentId}/history`, {
-    method: 'DELETE'
-  });
-
-  return payload;
+export async function getBarberSchedule(barberId, date) {
+  const payload = await apiFetch(`/api/appointments/schedule/${barberId}/date/${date}`);
+  return payload.data?.appointments || [];
 }
 
-export async function getManualAvailableTimes(barberId, date) {
-  if (!barberId || !date) throw new Error('barberId e date são obrigatórios');
-  const payload = await apiFetch(`/api/appointments/manual/available-times/${barberId}?date=${encodeURIComponent(date)}`);
-  return payload.data || { barberId, date, availableTimes: [] };
+export async function createAppointment(data) {
+  const payload = await sendJson('/api/appointments', 'POST', data);
+  return payload.data;
 }
 
-export async function createManualBooking({ serviceId, date, time, barberId, clientId, clientName, clientPhone }) {
-  const body = { serviceId, date, time, barberId, clientId, clientName, clientPhone };
-  const payload = await apiFetch('/api/appointments/manual', {
-    method: 'POST',
-    body: JSON.stringify(body)
-  });
-  return payload;
+export async function createManualAppointment(data) {
+  const payload = await sendJson('/api/appointments/manual', 'POST', data);
+  return payload.data;
 }
 
+export function cancelAppointment(id) {
+  return sendJson(`/api/appointments/${id}/cancel`, 'PUT');
+}
+
+export function updateAppointmentStatus(id, status) {
+  return sendJson(`/api/appointments/${id}/status`, 'PUT', { status });
+}
+
+export function rescheduleAppointment(id, { date, time }) {
+  return sendJson(`/api/appointments/${id}/reschedule`, 'PATCH', { date, time });
+}
+
+export function hideFromHistory(id) {
+  return sendJson(`/api/appointments/${id}/history`, 'DELETE');
+}

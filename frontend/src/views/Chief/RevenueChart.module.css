@@ -1,0 +1,138 @@
+.empty {
+  color: var(--text-muted);
+  font-size: var(--text-14);
+}
+
+.chart {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  padding: var(--space-24) var(--space-16) var(--space-12);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.chart::before {
+  position: absolute;
+  top: var(--space-32);
+  right: var(--space-16);
+  left: var(--space-16);
+  height: 1px;
+  background: var(--line);
+  content: '';
+}
+
+.max {
+  position: absolute;
+  top: 10px;
+  left: var(--space-16);
+  color: var(--text-muted);
+  font-size: var(--text-12);
+}
+
+.column {
+  position: relative;
+  padding-top: var(--space-8);
+}
+
+.plot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 160px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bar {
+  width: min(24px, 70%);
+  background: var(--action);
+}
+
+.column:hover .bar {
+  background: var(--accent);
+}
+
+.label {
+  display: block;
+  margin-top: var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  left: 50%;
+  display: none;
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--bg);
+  font-size: var(--text-12);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.column:hover .tooltip {
+  display: block;
+}
+
+.column:nth-child(-n + 5) .tooltip {
+  left: 0;
+  transform: none;
+}
+
+.column:nth-last-child(-n + 4) .tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.table {
+  margin-top: var(--space-8);
+  font-size: var(--text-14);
+}
+
+.table summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-8) 0;
+  border-bottom: var(--divider);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.table thead th {
+  color: var(--text-muted);
+}
+
+.table th:first-child {
+  text-align: left;
+}
+
+@media (max-width: 767px) {
+  .extra {
+    visibility: hidden;
+  }
+
+  .column:nth-child(4n + 1) .label {
+    visibility: hidden;
+  }
+}

@@ -1,0 +1,91 @@
+.dialog {
+  width: min(480px, 100vw);
+  max-width: none;
+  max-height: 92dvh;
+  margin: auto auto 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+
+  /* Sobre papel branco, o que é destacado usa a cor do fundo da página. */
+  --raised: var(--bg);
+}
+
+.dialog::backdrop {
+  background: rgb(16 36 59 / 72%);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 92dvh;
+}
+
+.header {
+  display: flex;
+  gap: var(--space-16);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-16) var(--space-12) var(--space-12) var(--space-24);
+}
+
+.header h2 {
+  font: 800 var(--text-32) / 1 var(--font-display);
+}
+
+.body {
+  display: grid;
+  gap: var(--space-16);
+  padding: 0 var(--space-24) var(--space-24);
+  overflow-y: auto;
+}
+
+/* As ações são o canhoto do bilhete: a principal em cima, a volta embaixo. */
+.footer {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0 var(--space-12);
+  padding: var(--space-16) var(--space-12) var(--space-24);
+  padding-bottom: calc(var(--space-24) + env(safe-area-inset-bottom));
+  border-top: var(--divider);
+}
+
+@media (max-width: 767px) {
+  .side {
+    height: 100dvh;
+    max-height: none;
+  }
+
+  .side .panel {
+    max-height: none;
+    min-height: 100%;
+  }
+
+  .side .header {
+    margin-bottom: var(--space-4);
+    background: var(--bg);
+  }
+}
+
+.side .header h2 {
+  font: 900 3.125rem / 1 var(--font-display);
+}
+
+@media (min-width: 768px) {
+  .dialog {
+    margin: auto;
+  }
+
+  .side {
+    width: 470px;
+    height: 100dvh;
+    max-height: none;
+    margin: 0 0 0 auto;
+  }
+
+  .side .panel {
+    max-height: 100dvh;
+  }
+}

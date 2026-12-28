@@ -1,0 +1,10 @@
+.wrap {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}

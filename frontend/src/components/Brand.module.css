@@ -1,0 +1,35 @@
+.brand {
+  display: inline-flex;
+  gap: var(--space-12);
+  align-items: center;
+  font: 800 var(--text-28) / 1 var(--font-display);
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .brand {
+    font-size: 2.125rem;
+  }
+}
+
+.brand svg {
+  flex: none;
+  width: 32px;
+}
+
+.ticket {
+  fill: var(--ink);
+}
+
+.stripes {
+  stroke: var(--accent);
+  stroke-width: 5;
+}
+
+.large {
+  font-size: var(--text-32);
+}
+
+.large svg {
+  width: 40px;
+}

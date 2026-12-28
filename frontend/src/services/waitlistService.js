@@ -1,92 +1,48 @@
-import { apiFetch } from './apiClient';
-
-export async function createWaitlistEntry({ barberId, serviceId, date, time }) {
-  const payload = await apiFetch('/api/waitlist', {
-    method: 'POST',
-    body: JSON.stringify({ barberId, serviceId, date, time })
-  });
-  return { success: payload.success, position: payload.data?.position, ...payload.data };
-}
-
-export async function acceptWaitlistEntry(id) {
-  const payload = await apiFetch(`/api/waitlist/${id}/accept`, { method: 'PUT' });
-  return payload;
-}
-
-export async function refuseWaitlistEntry(id) {
-  const payload = await apiFetch(`/api/waitlist/${id}/refuse`, { method: 'PUT' });
-  return payload;
-}
+import { apiFetch, sendJson } from './apiClient';
 
 export async function getMyWaitlist() {
   const payload = await apiFetch('/api/waitlist/my');
   return payload.data || [];
 }
 
-export async function getWaitlistPosition(id) {
+export async function getQueuePosition(id) {
   const payload = await apiFetch(`/api/waitlist/${id}/position`);
+  return payload.data?.position;
+}
+
+export async function joinWaitlist(data) {
+  const payload = await sendJson('/api/waitlist', 'POST', data);
   return payload.data;
 }
 
-export async function cancelWaitlistEntry(id) {
-  const payload = await apiFetch(`/api/waitlist/${id}/cancel`, { method: 'PUT' });
-  return payload;
+export function acceptOffer(id) {
+  return sendJson(`/api/waitlist/${id}/accept`, 'PUT');
 }
 
-// BARBER WAITLIST MANAGEMENT
-export async function getWaitlistSlots(barberId, date) {
-  const payload = await apiFetch(
-    `/api/waitlist/barber/${barberId}/date/${date}/slots`
-  );
+export function refuseOffer(id) {
+  return sendJson(`/api/waitlist/${id}/refuse`, 'PUT');
+}
 
+export function leaveWaitlist(id) {
+  return sendJson(`/api/waitlist/${id}/cancel`, 'PUT');
+}
+
+const slotPath = (barberId, date, time) =>
+  `/api/waitlist/barber/${barberId}/date/${date}/time/${time}`;
+
+export async function getWaitlistSlots(barberId, date) {
+  const payload = await apiFetch(`/api/waitlist/barber/${barberId}/date/${date}/slots`);
   return payload.data || [];
 }
 
-export async function getSlotWaitlist(barberId, date, time) {
-  const payload = await apiFetch(
-    `/api/waitlist/barber/${barberId}/date/${date}/time/${time}`
-  );
-
+export async function getSlotQueue(barberId, date, time) {
+  const payload = await apiFetch(slotPath(barberId, date, time));
   return payload.data;
 }
 
-export async function savePendingPositions(
-  barberId,
-  date,
-  time,
-  positions
-) {
-  return await apiFetch(
-    `/api/waitlist/barber/${barberId}/date/${date}/time/${time}/reorder`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ positions })
-    }
-  );
-}
-
-export async function confirmReorder(
-  barberId,
-  date,
-  time
-) {
-  return await apiFetch(
-    `/api/waitlist/barber/${barberId}/date/${date}/time/${time}/confirm-reorder`,
-    {
-      method: 'POST'
-    }
-  );
-}
-
-export async function cancelPendingReorder(
-  barberId,
-  date,
-  time
-) {
-  return await apiFetch(
-    `/api/waitlist/barber/${barberId}/date/${date}/time/${time}/pending`,
-    {
-      method: 'DELETE'
-    }
-  );
+/** Grava a ordem na sequência recebida e a aplica à fila. */
+export async function saveQueueOrder(barberId, date, time, entries) {
+  const positions = entries.map((entry, index) => ({ id: entry.id, position: index + 1 }));
+  await sendJson(`${slotPath(barberId, date, time)}/reorder`, 'POST', { positions });
+  return sendJson(`${slotPath(barberId, date, time)}/confirm-reorder`, 'POST');
 }

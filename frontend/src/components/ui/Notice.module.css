@@ -1,0 +1,40 @@
+/* O aviso traz as próprias cores: aparece igual sobre papel, fundo ou bilhete vermelho. */
+.notice {
+  --text: var(--ink);
+  --border: var(--ink);
+  --surface-2: var(--tint);
+  --focus: var(--accent);
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  align-items: center;
+  padding: var(--space-12) var(--space-16);
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.notice > svg {
+  flex: none;
+}
+
+.text {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.danger {
+  border-color: var(--danger);
+}
+
+.danger > svg {
+  color: var(--danger);
+}
+
+.solid {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
