@@ -51,7 +51,7 @@ export default function AccountData() {
           }}
         >
           <p>
-            Seus horários futuros são cancelados, você sai das listas de espera, e nome, e-mail e celular
+            Seus horários futuros são cancelados, você sai das filas de espera, e nome, e-mail e celular
             são apagados. A barbearia mantém os atendimentos passados sem a sua identificação. Não dá para
             desfazer.
           </p>

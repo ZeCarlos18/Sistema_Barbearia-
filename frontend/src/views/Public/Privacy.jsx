@@ -23,7 +23,7 @@ export default function Privacy() {
         <ul>
           <li>Nome, e-mail e celular, informados por você no cadastro.</li>
           <li>Seus horários marcados, concluídos e cancelados, com serviço, barbeiro e valor.</li>
-          <li>As listas de espera em que você entrou e os avisos que recebeu.</li>
+          <li>As filas de espera em que você entrou e os avisos que recebeu.</li>
           <li>Sua senha, guardada de forma embaralhada: ninguém da barbearia consegue lê-la.</li>
         </ul>
 

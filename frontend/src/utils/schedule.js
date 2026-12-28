@@ -1,5 +1,5 @@
 import { addDays, isPast, parseDay, toDay, toTime, todayISO } from './dateUtils';
-import { plural } from './format';
+import { formatDuration, plural } from './format';
 
 const OPENING = '09:00';
 const CLOSING = '19:00';
@@ -19,7 +19,7 @@ export function endTime(time, duration) {
 }
 
 /** Horários de 30 em 30 minutos, das 9h às 19h, como a API gera. */
-export function daySlots(start = OPENING, end = CLOSING) {
+function daySlots(start = OPENING, end = CLOSING) {
   const slots = [];
   for (let minute = toMinutes(start); minute < toMinutes(end); minute += SLOT_MINUTES) {
     slots.push(toLabel(minute));
@@ -143,14 +143,17 @@ export function buildDay({ date, hours, blocks, appointments }) {
   return [...items, ...visits].sort((a, b) => a.time.localeCompare(b.time));
 }
 
-/** Junta as meias horas livres seguidas num intervalo só e diz o que vem depois dele. */
+/** Junta as meias horas livres seguidas num intervalo só, que acaba no que vem depois (`next`). */
 export function mergeFree(items) {
   const merged = [];
   items.forEach((item) => {
     const last = merged[merged.length - 1];
     if (item.kind === 'free' && last?.kind === 'free' && last.end === item.time) last.end = item.end;
     else {
-      if (last?.kind === 'free') last.next = item;
+      if (last?.kind === 'free') {
+        last.next = item;
+        if (item.time < last.end) last.end = item.time;
+      }
       merged.push({ ...item });
     }
   });
@@ -173,6 +176,12 @@ export const formatHour = (time) => time.replace(/^0/, '').replace(':', 'h').rep
 
 /** O primeiro intervalo livre do dia e o que vem depois dele. */
 export const firstGap = (items) => mergeFree(items).find(({ kind }) => kind === 'free');
+
+/** O intervalo livre a partir de um horário, até o próximo cliente, bloqueio ou fim do dia. */
+export const freeFrom = (items, time) => firstGap(items.filter((item) => item.time >= time));
+
+/** "1 h 30 min" */
+export const gapLength = ({ time, end }) => formatDuration(toMinutes(end) - toMinutes(time));
 
 /** "3 atendidos, 1 agora, 1 por vir" */
 export function describeDay(appointments) {

@@ -105,7 +105,12 @@ export default function AppShell() {
 
         <div className={styles.account}>
           <BellButton unread={unread.data} onClick={() => setPanelOpen(true)} />
-          <NavLink className={styles.icon} to="/profile" aria-label="Perfil" title="Perfil">
+          <NavLink
+            className={styles.icon}
+            to="/profile"
+            aria-label={`Perfil de ${firstName(user.name)}`}
+            title="Perfil"
+          >
             <FiUser size={24} aria-hidden="true" />
             <span className={styles.name}>{firstName(user.name)}</span>
           </NavLink>

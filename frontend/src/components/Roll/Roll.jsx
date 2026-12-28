@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { FiCheck } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import { formatTime } from '../../utils/dateUtils';
-import { visitState } from '../../utils/schedule';
+import { gapLength, visitState } from '../../utils/schedule';
 import styles from './Roll.module.css';
 
 const NOTES = { late: 'Falta concluir', missed: 'Não compareceu' };
@@ -50,7 +50,7 @@ export default function Roll({ items, bookingAt, onOpen, note, bleed = false }) 
               <Link className={styles.free} to={bookingAt(item)}>
                 {time}
                 <span>
-                  <strong>Livre até{'\u00a0'}{formatTime(item.end)}</strong>
+                  <strong>Livre por {gapLength(item)}</strong>
                   <span>Encaixar cliente</span>
                 </span>
               </Link>

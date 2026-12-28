@@ -35,7 +35,7 @@ function Queue({ waiting, onChange }) {
 
   return (
     <section>
-      <h2>{isFirst ? 'Você é o primeiro da fila' : 'Lista de espera'}</h2>
+      <h2>{isFirst ? 'Você é o primeiro da fila' : 'Fila de espera'}</h2>
       <ul className={styles.stack}>
         {waiting.map((entry) => (
           <li key={entry.id}>

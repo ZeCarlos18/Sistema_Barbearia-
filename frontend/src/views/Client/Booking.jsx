@@ -85,18 +85,22 @@ function Summary({ service, barber, onChangeService, onChangeBarber }) {
   return (
     <dl className={styles.summary}>
       <div>
-        <dt>Serviço</dt>
+        <dt>
+          Serviço
+          <Button variant="link" aria-label="Trocar serviço" onClick={onChangeService}>
+            Trocar
+          </Button>
+        </dt>
         <dd>{service.name}</dd>
-        <Button variant="link" aria-label="Trocar serviço" onClick={onChangeService}>
-          Trocar
-        </Button>
       </div>
       <div>
-        <dt>Barbeiro</dt>
+        <dt>
+          Barbeiro
+          <Button variant="link" aria-label="Trocar barbeiro" onClick={onChangeBarber}>
+            Trocar
+          </Button>
+        </dt>
         <dd>{barber.name}</dd>
-        <Button variant="link" aria-label="Trocar barbeiro" onClick={onChangeBarber}>
-          Trocar
-        </Button>
       </div>
       <div>
         <dt>Duração e valor</dt>
@@ -250,7 +254,7 @@ function WaitlistDialog({ service, barber, date, time, onClose }) {
       setEntry(await joinWaitlist({ barberId: barber.id, serviceId: service.id, date, time }));
     } catch (cause) {
       if (cause.status !== BLOCKED_SLOT_STATUS) throw cause;
-      throw new Error('O barbeiro não atende neste horário, por isso ele não tem lista de espera.', {
+      throw new Error('O barbeiro não atende neste horário, por isso ele não tem fila de espera.', {
         cause,
       });
     }
@@ -292,7 +296,7 @@ function WaitlistDialog({ service, barber, date, time, onClose }) {
       footer={
         <>
           <Button full pending={pending} onClick={submit}>
-            Entrar na lista de espera
+            Entrar na fila de espera
           </Button>
           <Button full variant="secondary" onClick={onClose}>
             Ver outros horários
@@ -301,7 +305,7 @@ function WaitlistDialog({ service, barber, date, time, onClose }) {
       }
     >
       <p>
-        Entre na lista de espera para {service.name} com {firstName(barber.name)},{' '}
+        Entre na fila de espera para {service.name} com {firstName(barber.name)},{' '}
         {when.toLowerCase()}. Se alguém cancelar, você recebe um aviso e decide se quer a vaga.
       </p>
       {error && <Notice tone="danger">{error}</Notice>}

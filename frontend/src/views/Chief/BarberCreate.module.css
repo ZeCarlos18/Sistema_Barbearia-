@@ -82,8 +82,14 @@
   background: var(--paper);
 }
 
-.preview h2 {
-  display: none;
+@media (max-width: 1023px) {
+  .preview h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .preview > :nth-last-child(2):not(.photo),
@@ -195,10 +201,6 @@
     align-items: stretch;
     height: 100%;
     padding: 0;
-  }
-
-  .preview h2 {
-    display: block;
   }
 
   .photo {

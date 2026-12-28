@@ -22,6 +22,8 @@ import {
   firstOpenDay,
   formatHour,
   mergeDay,
+  freeFrom,
+  gapLength,
   mergeFree,
   readWorkingHours,
   visitState,
@@ -187,6 +189,12 @@ describe('o dia do barbeiro', () => {
     const items = buildDay({ date, hours, blocks: [], appointments: [visit(1, '12:00:00')] });
     const gap = mergeFree(items).find(({ kind }) => kind === 'free');
     expect(gap).toMatchObject({ time: '10:30', end: '12:00', next: { appointment: { id: 1 } } });
+  });
+
+  test('quanto tempo livre há a partir de cada horário', () => {
+    const items = buildDay({ date, hours, blocks: [], appointments: [visit(1, '12:15:00')] });
+    expect(gapLength(freeFrom(items, '10:30'))).toBe('1\u00a0h\u00a045\u00a0min');
+    expect(gapLength(freeFrom(items, '12:00'))).toBe('15\u00a0min');
   });
 
   test('situação de cada atendimento', () => {

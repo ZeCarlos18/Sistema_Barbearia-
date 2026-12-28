@@ -80,7 +80,7 @@
     gap: var(--space-8);
     align-items: baseline;
     justify-content: space-between;
-    margin-bottom: 18px;
+    margin-bottom: 8px;
   }
 
   .free small {
@@ -93,6 +93,10 @@
 
   .free p::first-letter {
     text-transform: uppercase;
+  }
+
+  .free p {
+    margin-bottom: 8px;
   }
 
   .free > a {

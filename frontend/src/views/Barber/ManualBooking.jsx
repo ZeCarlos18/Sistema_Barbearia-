@@ -133,7 +133,7 @@ function Draft({ form, service }) {
     <div className={styles.draft}>
       <strong>{formatTime(form.time)}</strong>
       <div>
-        <h3>{form.name.trim() || 'Nome do cliente'}</h3>
+        <h2>{form.name.trim() || 'Nome do cliente'}</h2>
         <p>{details.join(', ')}</p>
       </div>
     </div>

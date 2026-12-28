@@ -1,7 +1,7 @@
 import { FiPlus } from 'react-icons/fi';
 import { formatTime } from '../../utils/dateUtils';
 import { firstName, formatPrice } from '../../utils/format';
-import { endTime, visitState } from '../../utils/schedule';
+import { endTime, gapLength, visitState } from '../../utils/schedule';
 import Button from '../ui/Button';
 import styles from './Seat.module.css';
 
@@ -11,10 +11,15 @@ export const untilOf = ({ time, service_duration: duration }) =>
 export const priceOf = (appointment) =>
   `${appointment.service_name}, ${formatPrice(appointment.price)}`;
 
-function describeNext({ next, end }, short, who) {
-  if (next?.kind !== 'visit' || (short && who)) return `até\u00a0${formatTime(end)}`;
-  const name = next.appointment.user_name;
-  return `até ${short ? firstName(name) : name}, às\u00a0${formatTime(next.time)}`;
+/** Onde o tempo livre acaba: "até Thiago Melo, às 16:30". */
+export function gapEnd({ next, end }, short, who) {
+  const time = formatTime(end);
+  if (short && (who || next?.kind !== 'visit')) return `até\u00a0${time}`;
+  if (next?.kind === 'visit') {
+    const name = next.appointment.user_name;
+    return `até ${short ? firstName(name) : name}, às\u00a0${time}`;
+  }
+  return next ? `até o bloqueio das\u00a0${time}` : `até o fim do dia, às\u00a0${time}`;
 }
 
 /** Um atendimento numa linha só, para o celular. O toque abre os detalhes. */
@@ -34,7 +39,7 @@ export function VisitRow({ appointment, detail, showEnd = true, onOpen }) {
   );
 }
 
-/** Horário vago com o atalho para encaixar alguém. `barber` só aparece para o chefe. */
+/** Horário vago, com o tempo que ele tem e o atalho para encaixar alguém. `barber` só aparece para o chefe. */
 export function FreeSeat({ gap, to, barber, wide }) {
   const who = barber && `com ${firstName(barber)}`;
   return (
@@ -48,7 +53,7 @@ export function FreeSeat({ gap, to, barber, wide }) {
       </h3>
       <p>
         {!wide && who && `${who}, `}
-        {describeNext(gap, !wide, who)}
+        <strong>{gapLength(gap)}</strong> {gapEnd(gap, !wide, who)}
       </p>
       <Button icon={FiPlus} to={to}>
         Encaixar<span className={wide ? undefined : 'visually-hidden'}> cliente</span>

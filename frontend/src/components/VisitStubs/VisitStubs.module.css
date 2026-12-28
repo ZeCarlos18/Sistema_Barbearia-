@@ -98,3 +98,11 @@
     height: 96px;
   }
 }
+
+/* No alto contraste do sistema a cor é a própria informação, então ela fica. */
+@media (forced-colors: active) {
+  .stubs span,
+  .legend li::before {
+    forced-color-adjust: none;
+  }
+}

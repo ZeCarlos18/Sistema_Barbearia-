@@ -119,8 +119,8 @@ function BarberAgenda() {
                 <>
                   <p className={styles.hint}>
                     {isEnabled(FEATURES.reopenSlot)
-                      ? 'Toque num horário para agendar, bloquear ou reabrir.'
-                      : 'Toque num horário para agendar ou bloquear.'}
+                      ? 'Escolha um horário para agendar, bloquear ou reabrir.'
+                      : 'Escolha um horário para agendar ou bloquear.'}
                   </p>
                   <DaySheet items={items} date={date} appointments={appointments} onSelect={setSelected} />
                 </>

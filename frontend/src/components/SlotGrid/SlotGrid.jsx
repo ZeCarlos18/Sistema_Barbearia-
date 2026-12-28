@@ -18,7 +18,7 @@ export default function SlotGrid({ slots, value, onSelect, onWaitlist }) {
                 type="button"
                 className={free ? styles.slot : `${styles.slot} ${styles.taken}`}
                 aria-pressed={free ? time === value : undefined}
-                aria-label={waitlist ? `${formatTime(time)}, entrar na fila` : undefined}
+                aria-label={waitlist ? `${formatTime(time)} entrar na fila` : undefined}
                 disabled={!free && !waitlist}
                 onClick={() => (free ? onSelect(time) : onWaitlist(time))}
               >

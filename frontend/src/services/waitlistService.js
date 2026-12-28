@@ -31,7 +31,7 @@ export function leaveWaitlist(id) {
 const slotPath = (barberId, date, time) =>
   `/api/waitlist/barber/${barberId}/date/${date}/time/${time}`;
 
-export async function getWaitlistSlots(barberId, date) {
+async function getWaitlistSlots(barberId, date) {
   const payload = await apiFetch(`/api/waitlist/barber/${barberId}/date/${date}/slots`);
   return payload.data || [];
 }

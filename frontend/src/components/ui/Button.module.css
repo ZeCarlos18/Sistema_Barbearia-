@@ -17,6 +17,10 @@
   transition: background-color 0.15s, color 0.15s;
 }
 
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
 .button svg {
   flex: none;
 }

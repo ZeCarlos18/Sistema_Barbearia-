@@ -1,7 +1,7 @@
 import { FiCheck, FiPlus } from 'react-icons/fi';
 import { FEATURES, isEnabled } from '../../config/features';
 import { formatTime, isPast } from '../../utils/dateUtils';
-import { describeDay, toMinutes, visitState } from '../../utils/schedule';
+import { describeDay, freeFrom, gapLength, toMinutes, visitState } from '../../utils/schedule';
 import styles from './DaySheet.module.css';
 
 const ROW_MINUTES = 300;
@@ -58,7 +58,7 @@ function Block({ date, time, end, block, onSelect }) {
   );
 }
 
-function Item({ item, date, onSelect }) {
+function Item({ item, items, date, onSelect }) {
   if (item.kind === 'visit') return <Visit {...item} onSelect={onSelect} />;
   if (item.kind === 'block') return <Block {...item} date={date} onSelect={onSelect} />;
   const time = formatTime(item.time);
@@ -70,17 +70,20 @@ function Item({ item, date, onSelect }) {
       </div>
     );
   }
+  const length = gapLength(freeFrom(items, item.time));
   return (
     <button
       type="button"
       className={`${styles.card} ${styles.free}`}
-      aria-label={`${time}, livre. Agendar ou bloquear`}
+      aria-label={`${time} livre por ${length}. Agendar ou bloquear`}
       onClick={() => onSelect({ time: item.time })}
     >
       <strong className={styles.time}>{time}</strong>
       <span className={styles.note}>
         <FiPlus size={18} strokeWidth={3} aria-hidden="true" />
-        Livre
+        <span>
+          Livre por <strong>{length}</strong>
+        </span>
       </span>
     </button>
   );
@@ -124,7 +127,7 @@ export default function DaySheet({ items, date, appointments, onSelect }) {
                 className={item.kind === 'past' ? styles.gone : undefined}
                 style={placement(item, start)}
               >
-                <Item item={item} date={date} onSelect={onSelect} />
+                <Item item={item} items={items} date={date} onSelect={onSelect} />
               </li>
             ))}
           </ol>

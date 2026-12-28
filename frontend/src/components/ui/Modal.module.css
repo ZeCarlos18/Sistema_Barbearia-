@@ -117,3 +117,33 @@
     overflow: visible;
   }
 }
+
+/* A janela entra pelo lado em que fica: de baixo no celular, da direita na lateral. */
+.dialog,
+.dialog::backdrop {
+  transition:
+    transform 0.2s ease-out,
+    background-color 0.2s;
+}
+
+@starting-style {
+  .dialog[open] {
+    transform: translateY(40px);
+  }
+
+  .dialog[open]::backdrop {
+    background: none;
+  }
+}
+
+@media (min-width: 768px) {
+  @starting-style {
+    .dialog[open] {
+      transform: translateY(16px);
+    }
+
+    .side[open] {
+      transform: translateX(60px);
+    }
+  }
+}

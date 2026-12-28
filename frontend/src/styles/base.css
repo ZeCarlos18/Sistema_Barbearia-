@@ -110,3 +110,14 @@ svg {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* No alto contraste do Windows os fundos somem: o escolhido usa a cor de seleção do sistema. */
+@media (forced-colors: active) {
+  [aria-pressed='true'],
+  [aria-selected='true'],
+  nav [aria-current='page'] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+}

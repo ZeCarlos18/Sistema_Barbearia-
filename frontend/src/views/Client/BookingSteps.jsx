@@ -7,7 +7,7 @@ export default function BookingSteps({ current, choices }) {
       {choices.map(({ label, value, onEdit }, index) => (
         <li key={label} aria-current={index === current ? 'step' : undefined}>
           {index < current ? (
-            <button type="button" onClick={onEdit} aria-label={`Trocar ${label.toLowerCase()}: ${value}`}>
+            <button type="button" onClick={onEdit} aria-label={`${label} ${value}, trocar`}>
               <span>{label}</span>
               <strong>{value}</strong>
             </button>

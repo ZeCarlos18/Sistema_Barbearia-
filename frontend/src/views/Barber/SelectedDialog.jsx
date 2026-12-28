@@ -1,12 +1,13 @@
 import { FiPlus } from 'react-icons/fi';
 import AppointmentDialog from '../../components/AppointmentDialog';
+import { gapEnd } from '../../components/Seat/Seat';
 import Button from '../../components/ui/Button';
 import Modal, { ConfirmDialog } from '../../components/ui/Modal';
 import Notice from '../../components/ui/Notice';
 import useSubmit from '../../hooks/useSubmit';
 import { createBlock, removeBlock } from '../../services/availabilityService';
 import { formatLongDay, formatTime, toDay } from '../../utils/dateUtils';
-import { endTime } from '../../utils/schedule';
+import { endTime, freeFrom, gapLength } from '../../utils/schedule';
 
 function blockDetails(block) {
   const oneDay = toDay(block.start_date) === toDay(block.end_date);
@@ -19,7 +20,7 @@ function blockDetails(block) {
   return `${days}, das ${formatTime(block.start_time)} às ${end}`;
 }
 
-function SlotDialog({ barberId, date, time, next, onDone, onClose }) {
+function SlotDialog({ barberId, date, time, gap, onDone, onClose }) {
   const { submit, pending, error } = useSubmit(async () => {
     await createBlock({
       barberId,
@@ -53,8 +54,7 @@ function SlotDialog({ barberId, date, time, next, onDone, onClose }) {
       }
     >
       <p>
-        {formatLongDay(date)}.{' '}
-        {next ? `O próximo cliente é às ${formatTime(next.time)}.` : 'Não há mais clientes depois.'}
+        {formatLongDay(date)}. Livre por <strong>{gapLength(gap)}</strong>, {gapEnd(gap)}.
       </p>
       {error && <Notice tone="danger">{error}</Notice>}
     </Modal>
@@ -95,7 +95,7 @@ export default function SelectedDialog({ selected, barberId, date, items, onFini
       barberId={barberId}
       date={date}
       time={selected.time}
-      next={items.find((item) => item.kind === 'visit' && item.time > selected.time)}
+      gap={freeFrom(items, selected.time)}
       onDone={() => onFinish(`Horário das ${formatTime(selected.time)} bloqueado.`)}
       onClose={onClose}
     />

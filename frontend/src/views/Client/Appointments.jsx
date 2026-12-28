@@ -39,11 +39,12 @@ function Upcoming({ appointments, waitlist, onChange }) {
           Quando você marcar, o horário aparece aqui, com a opção de cancelar.
         </EmptyState>
       ) : (
-        <div className={styles.stack}>
+        <section className={styles.stack}>
+          <h2 className="visually-hidden">Próximos horários</h2>
           {appointments.map((item) => (
             <AppointmentCard key={item.id} appointment={item} onChange={onChange} />
           ))}
-        </div>
+        </section>
       )}
       <WaitlistEntries entries={waitlist} onChange={onChange} />
     </div>

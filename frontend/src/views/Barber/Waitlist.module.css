@@ -11,8 +11,15 @@
   margin-bottom: 0;
 }
 
-.day h2 {
-  display: none;
+/* No celular o dia já está marcado no calendário; o título fica para o leitor de tela. */
+@media (max-width: 1023px) {
+  .day h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .times {
@@ -154,7 +161,6 @@
   }
 
   .day h2 {
-    display: block;
     margin-bottom: 6px;
   }
 

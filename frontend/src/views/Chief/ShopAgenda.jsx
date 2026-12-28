@@ -18,6 +18,8 @@ import {
   buildDay,
   describeDay,
   firstGap,
+  freeFrom,
+  gapLength,
   isOpen,
   isWorkingDay,
   toMinutes,
@@ -76,7 +78,7 @@ function Hours({ range, now }) {
   );
 }
 
-function Item({ item, barber, date, gap, onSelect }) {
+function Item({ item, items, barber, date, gap, onSelect }) {
   const { kind, time, appointment, block } = item;
   if (kind === 'visit') {
     const state = visitState(appointment);
@@ -119,7 +121,7 @@ function Item({ item, barber, date, gap, onSelect }) {
         Encaixar
         <span className="visually-hidden">
           {' '}
-          cliente às {formatTime(time)} com {barber.name}
+          cliente às {formatTime(time)} com {barber.name}, livre por {gapLength(gap)}
         </span>
       </Link>
     );
@@ -128,7 +130,7 @@ function Item({ item, barber, date, gap, onSelect }) {
     <button
       type="button"
       className={styles.free}
-      aria-label={`${formatTime(time)}, livre, ${barber.name}. Agendar ou bloquear`}
+      aria-label={`${formatTime(time)}, livre por ${gapLength(freeFrom(items, time))}, ${barber.name}. Agendar ou bloquear`}
       onClick={() => onSelect({ barber, time })}
     >
       <FiPlus size={18} strokeWidth={2.5} aria-hidden="true" />
@@ -158,7 +160,7 @@ function Lane({ lane, range, date, onSelect }) {
               key={item.appointment?.id ?? item.time}
               style={place(range, toMinutes(item.time), toMinutes(item.end) - toMinutes(item.time))}
             >
-              <Item item={item} barber={barber} date={date} gap={gap} onSelect={onSelect} />
+              <Item item={item} items={items} barber={barber} date={date} gap={gap} onSelect={onSelect} />
             </li>
           ))}
       </ol>

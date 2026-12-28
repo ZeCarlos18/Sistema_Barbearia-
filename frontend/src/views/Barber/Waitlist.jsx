@@ -11,6 +11,7 @@ import Notice from '../../components/ui/Notice';
 import { AsyncView, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toastContext';
 import useAsync from '../../hooks/useAsync';
+import useSlide from '../../hooks/useSlide';
 import useSubmit from '../../hooks/useSubmit';
 import useWide from '../../hooks/useWide';
 import { getBarbers } from '../../services/bookingService';
@@ -39,6 +40,8 @@ function QueueEditor({ entries: saved, locked, onSave }) {
   const toast = useToast();
   const wide = useWide();
   const [entries, setEntries] = useState(saved);
+  const [moved, setMoved] = useState('');
+  const list = useSlide(entries);
   const changed = entries.some((entry, index) => entry.id !== saved[index].id);
 
   const { submit, pending, error } = useSubmit(async () => {
@@ -46,10 +49,15 @@ function QueueEditor({ entries: saved, locked, onSave }) {
     toast('Ordem da fila salva.');
   });
 
-  function move(index, step) {
+  function move({ currentTarget: button }, index, step) {
     const next = [...entries];
     [next[index], next[index + step]] = [next[index + step], next[index]];
     setEntries(next);
+    setMoved(`${entries[index].user_name}: posição ${index + step + 1} de ${entries.length}`);
+    // Na ponta da fila o botão usado desliga; o foco passa para o outro.
+    requestAnimationFrame(() => {
+      if (button.disabled) (button.previousElementSibling || button.nextElementSibling)?.focus();
+    });
   }
 
   const sort = !locked && entries.length > 1 && (
@@ -77,7 +85,7 @@ function QueueEditor({ entries: saved, locked, onSave }) {
         <Notice>Um cliente desta fila já foi chamado. A ordem fica travada até a resposta dele.</Notice>
       )}
       {wide && sort}
-      <ol className={styles.queue}>
+      <ol ref={list} className={styles.queue}>
         {entries.map((entry, index) => (
           <li key={entry.id}>
             <strong className={styles.position}>{index + 1}</strong>
@@ -100,20 +108,23 @@ function QueueEditor({ entries: saved, locked, onSave }) {
                   size={24}
                   label={`Subir ${entry.user_name}`}
                   disabled={index === 0}
-                  onClick={() => move(index, -1)}
+                  onClick={(event) => move(event, index, -1)}
                 />
                 <IconButton
                   icon={FiChevronDown}
                   size={24}
                   label={`Descer ${entry.user_name}`}
                   disabled={index === entries.length - 1}
-                  onClick={() => move(index, 1)}
+                  onClick={(event) => move(event, index, 1)}
                 />
               </div>
             )}
           </li>
         ))}
       </ol>
+      <p className="visually-hidden" aria-live="polite">
+        {moved}
+      </p>
       {!wide && sort}
       {error && <Notice tone="danger">{error}</Notice>}
       {changed && (

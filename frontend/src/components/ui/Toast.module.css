@@ -12,6 +12,13 @@
 .toast {
   max-width: 480px;
   box-shadow: 0 0 0 3px var(--bg);
+  transition: transform 0.2s ease-out;
+}
+
+@starting-style {
+  .toast {
+    transform: translateY(24px);
+  }
 }
 
 @media (min-width: 1024px) {
