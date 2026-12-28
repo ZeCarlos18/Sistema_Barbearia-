@@ -1,0 +1,106 @@
+.roll {
+  position: relative;
+  display: flex;
+  margin-top: 10px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+}
+
+/* Vai de uma ponta à outra da tela, como uma tira que continua. */
+.bleed {
+  margin-right: calc(var(--gutter) * -1);
+  margin-left: calc(var(--gutter) * -1);
+}
+
+.roll > li {
+  flex: 1 1 140px;
+  min-width: 140px;
+  height: 172px;
+}
+
+.roll .gap {
+  flex-grow: 1.7;
+  min-width: 180px;
+}
+
+.ticket,
+.free,
+.block {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  padding: 18px 16px 14px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.ticket {
+  border: 0;
+  border-right: 3px dotted var(--line);
+  background: var(--sheet, var(--paper));
+  mask:
+    radial-gradient(circle 9px at 100% 0, #0000 97%, #000),
+    radial-gradient(circle 9px at 100% 100%, #0000 97%, #000);
+  mask-composite: intersect;
+}
+
+.ticket:focus-visible,
+.free:focus-visible {
+  outline-offset: -5px;
+}
+
+.ticket:hover span > strong,
+.free:hover span > strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.free {
+  border: 3px dashed var(--border);
+}
+
+.block {
+  border: 3px solid var(--line);
+  color: var(--text-muted);
+}
+
+.now {
+  --sheet: var(--accent);
+  --line: rgb(255 255 255 / 70%);
+  --focus: var(--paper);
+
+  color: var(--paper);
+}
+
+.done,
+.missed {
+  --sheet: var(--paper-used);
+
+  color: var(--text-muted);
+}
+
+.time {
+  font: 800 2.625rem / 1 var(--font-display);
+}
+
+.ticket span,
+.free span {
+  display: block;
+  font-size: 0.9375rem;
+}
+
+.ticket span > strong,
+.free span > strong {
+  display: block;
+  margin-bottom: 4px;
+  font: 700 var(--text-24) / 1.05 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.ticket svg {
+  display: inline;
+  margin-right: 5px;
+  vertical-align: -1px;
+}

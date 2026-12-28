@@ -35,7 +35,7 @@ test.each([
   mockApi({
     'GET /api/barber/1/dashboard': { appointments: { statistics: { dailyProfit: 0 } } },
     'GET /api/appointments/schedule/1/date/*': { appointments: [] },
-    'GET /api/admin/summary*': { totals: { appointments: 0, completed: 0, remaining: 0 }, barbers: [] },
+    'GET /api/admin/summary*': { status: 404, message: 'Rota não encontrada' },
   });
   open(path);
   expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();

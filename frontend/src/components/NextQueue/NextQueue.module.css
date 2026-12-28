@@ -1,0 +1,33 @@
+.queue {
+  --focus: var(--paper);
+
+  display: grid;
+  gap: 14px;
+  padding: 20px 24px;
+  background: var(--ink);
+  color: var(--paper);
+  mask:
+    radial-gradient(circle 10px at 0 72px, #0000 97%, #000),
+    radial-gradient(circle 10px at 100% 72px, #0000 97%, #000);
+  mask-composite: intersect;
+}
+
+.queue header {
+  display: flex;
+  gap: var(--space-12);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.queue li {
+  font: 700 1.75rem / 1.3 var(--font-display);
+}
+
+.queue a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--target);
+  color: inherit;
+  font-weight: 700;
+}

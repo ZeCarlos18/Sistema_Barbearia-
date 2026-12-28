@@ -1,0 +1,73 @@
+.when,
+.confirm {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+.when {
+  --columns: 3;
+  --slot-height: 58px;
+}
+
+.when legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.draft {
+  display: flex;
+  align-items: center;
+  min-height: 88px;
+  background: var(--paper);
+}
+
+.draft strong {
+  flex: none;
+  padding: 0 18px;
+  font: 900 3.75rem / 0.9 var(--font-display);
+}
+
+.draft > div {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 0 16px 0 18px;
+  border-left: var(--divider);
+}
+
+.draft h3 {
+  font-size: 1.625rem;
+  overflow-wrap: anywhere;
+}
+
+.draft p {
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+@media (min-width: 1024px) {
+  .confirm {
+    margin-top: 6px;
+    padding-top: 18px;
+    border-top: var(--divider);
+  }
+
+  .draft {
+    min-height: 0;
+    padding-bottom: 6px;
+  }
+
+  .draft strong {
+    padding: 0 18px 0 0;
+    font-size: 4.25rem;
+  }
+
+  .draft > div {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}

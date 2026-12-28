@@ -1,33 +1,28 @@
 import { useCallback, useState } from 'react';
-import { FiCheck, FiPhone, FiPlus } from 'react-icons/fi';
-import { Link } from 'react-router-dom';
+import { FiPhone } from 'react-icons/fi';
 import { CompleteButton } from '../../components/AppointmentActions/AppointmentActions';
 import AppointmentDialog from '../../components/AppointmentDialog';
+import Clock from '../../components/Clock';
+import NextQueue from '../../components/NextQueue/NextQueue';
 import PageHeader from '../../components/PageHeader';
+import Roll from '../../components/Roll/Roll';
+import { FreeSeat, VisitRow, priceOf, untilOf } from '../../components/Seat/Seat';
 import Button from '../../components/ui/Button';
 import { AsyncView, EmptyState } from '../../components/ui/States';
 import Ticket from '../../components/ui/Ticket';
+import VisitStubs, { StubLegend } from '../../components/VisitStubs/VisitStubs';
 import useAsync from '../../hooks/useAsync';
 import useNow from '../../hooks/useNow';
 import useWide from '../../hooks/useWide';
 import { getBarberSchedule } from '../../services/appointmentService';
 import { getBlocks, getWorkingHours } from '../../services/availabilityService';
 import { getBarberDashboard } from '../../services/barberService';
-import { getSlotQueue, getWaitlistSlots } from '../../services/waitlistService';
-import { formatLongDay, formatTime, isPast, toTime } from '../../utils/dateUtils';
-import { firstName, formatPrice } from '../../utils/format';
-import { buildDay, describeDay, endTime, mergeDay, mergeFree, visitState } from '../../utils/schedule';
+import { getNextQueue } from '../../services/waitlistService';
+import { formatTime } from '../../utils/dateUtils';
+import { formatPrice } from '../../utils/format';
+import { buildDay, describeDay, firstGap, mergeDay, mergeFree, visitState } from '../../utils/schedule';
 import { getStoredUser } from '../../utils/session';
 import styles from './Today.module.css';
-
-const untilOf = ({ time, service_duration: duration }) => `até ${formatTime(endTime(time, duration || 30))}`;
-const priceOf = (appointment) => `${appointment.service_name}, ${formatPrice(appointment.price)}`;
-
-function describeNext({ next, end }, short = false) {
-  if (next?.kind !== 'visit') return `até ${formatTime(end)}`;
-  const name = next.appointment.user_name;
-  return `até ${short ? firstName(name) : name}, às ${formatTime(next.time)}`;
-}
 
 /** Quem está na cadeira ou, com ela vazia, quem vem a seguir. */
 function Chair({ appointment, wide, onChange, onOpen }) {
@@ -38,20 +33,7 @@ function Chair({ appointment, wide, onChange, onOpen }) {
   if (!wide) {
     return (
       <>
-        <button
-          type="button"
-          className={seated ? `${styles.chair} ${styles.now}` : styles.chair}
-          onClick={onOpen}
-        >
-          <span>
-            <strong>{name}</strong>
-            <span>{priceOf(appointment)}</span>
-          </span>
-          <span>
-            <strong>{time}</strong>
-            <span>{untilOf(appointment)}</span>
-          </span>
-        </button>
+        <VisitRow appointment={appointment} detail={priceOf(appointment)} onOpen={onOpen} />
         {seated && (
           <CompleteButton full appointment={appointment} onDone={onChange}>
             Concluir atendimento
@@ -92,74 +74,6 @@ function Chair({ appointment, wide, onChange, onOpen }) {
 
 const bookingAt = (day, { time }) => `/bookings/new?date=${day}&time=${time}`;
 
-function FreeTime({ gap, day, wide }) {
-  return (
-    <div className={styles.free}>
-      <h3>
-        <span className={styles.hour}>{formatTime(gap.time)}</span> {wide ? 'Livre' : 'livre'}
-      </h3>
-      <p>{describeNext(gap, !wide)}</p>
-      <Button icon={FiPlus} to={bookingAt(day, gap)}>
-        Encaixar<span className={wide ? undefined : 'visually-hidden'}> cliente</span>
-      </Button>
-    </div>
-  );
-}
-
-/** O dia inteiro numa tira de bilhetes, como o rolo da máquina de senhas. */
-function Roll({ items, day, onOpen }) {
-  return (
-    <ol className={styles.roll}>
-      {items.map((item) => {
-        const time = <strong className={styles.rollTime}>{formatTime(item.time)}</strong>;
-        if (item.kind === 'free') {
-          return (
-            <li key={item.time} className={styles.rollGap}>
-              <Link className={styles.rollFree} to={bookingAt(day, item)}>
-                {time}
-                <span>
-                  <strong>Livre até {formatTime(item.end)}</strong>
-                  <span>Encaixar cliente</span>
-                </span>
-              </Link>
-            </li>
-          );
-        }
-        if (item.kind === 'block') {
-          return (
-            <li key={item.time} className={styles.rollBlock}>
-              {time}
-              <span>Bloqueado até {formatTime(item.end)}</span>
-            </li>
-          );
-        }
-        const { appointment } = item;
-        const state = visitState(appointment);
-        return (
-          <li key={appointment.id}>
-            <button
-              type="button"
-              className={`${styles.rollTicket} ${styles[state]}`}
-              onClick={() => onOpen(appointment)}
-            >
-              {time}
-              <span>
-                <strong>{appointment.user_name}</strong>
-                <span>
-                  {state === 'done' && <FiCheck size={14} strokeWidth={3} aria-hidden="true" />}
-                  {state === 'late' && 'Falta concluir'}
-                  {state === 'missed' && 'Não compareceu'}
-                  {!['late', 'missed'].includes(state) && appointment.service_name}
-                </span>
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 /**
  * Só valores que o servidor calculou. Enquanto ele não manda o faturado, o destaque é o
  * previsto, com esse nome.
@@ -176,44 +90,18 @@ function Revenue({ statistics, appointments }) {
         <strong>{formatPrice(known ? billed : forecast)}</strong>
         {known && <span>de {formatPrice(forecast)} previstos</span>}
       </p>
-      <ul className={styles.legend} aria-hidden="true">
-        <li className={styles.done}>Atendido</li>
-        <li className={styles.now}>Agora</li>
-        <li>Por vir</li>
-      </ul>
-      <div className={styles.stubs} aria-hidden="true">
-        {appointments.map((item) => (
-          <span key={item.id} className={styles[visitState(item)]} />
-        ))}
-      </div>
+      <StubLegend />
+      <VisitStubs appointments={appointments} />
       <p className={styles.count}>{describeDay(appointments)}</p>
     </section>
   );
 }
 
-/** A fila mais próxima de hoje. É um atalho: sem fila, ou sem resposta, não aparece. */
-function NextQueue({ barberId, day }) {
-  const load = useCallback(async () => {
-    const slots = await getWaitlistSlots(barberId, day);
-    const slot = slots.find(({ time }) => !isPast(day, time));
-    if (!slot) return null;
-    const queue = await getSlotQueue(barberId, day, toTime(slot.time));
-    return { time: slot.time, names: queue.entries.map((entry) => entry.user_name) };
-  }, [barberId, day]);
+/** A fila é um atalho: sem fila, ou sem resposta, não aparece. */
+function Queue({ barberId, day }) {
+  const load = useCallback(() => getNextQueue([{ id: barberId }], day), [barberId, day]);
   const { data } = useAsync(load);
-  if (!data) return null;
-
-  return (
-    <section className={styles.queue}>
-      <h2>Fila das {formatTime(data.time)}</h2>
-      <ol>
-        {data.names.slice(0, 3).map((name, index) => (
-          <li key={index}>{name}</li>
-        ))}
-      </ol>
-      <Link to={`/waitlist?date=${day}`}>Organizar a fila</Link>
-    </section>
-  );
+  return data && <NextQueue time={data.time} entries={data.entries} to={`/waitlist?date=${day}`} />;
 }
 
 export default function Today() {
@@ -231,7 +119,7 @@ export default function Today() {
     ]);
     return {
       statistics: dashboard.appointments.statistics,
-      appointments: mergeDay(schedule, dashboard, day),
+      appointments: mergeDay(schedule, dashboard.appointments.today || [], day),
       blocks,
       hours,
     };
@@ -246,17 +134,14 @@ export default function Today() {
           const items = mergeFree(buildDay({ date: day, hours, blocks, appointments }));
           const inState = (wanted) => appointments.filter((item) => visitState(item) === wanted);
           const [chair = inState('next')[0]] = inState('now');
-          const gap = items.find(({ kind }) => kind === 'free');
+          const gap = firstGap(items);
           const late = inState('late');
           const opened = appointments.find((item) => item.id === openId);
 
           return (
             <div className={styles.today}>
               <div className={styles.top}>
-                <div className={styles.clock}>
-                  <p>{formatLongDay(day)}</p>
-                  <strong>{time}</strong>
-                </div>
+                <Clock day={day} time={time} />
                 <section className={styles.place}>
                   {chair && <h2>{visitState(chair) === 'now' ? 'Na sua cadeira' : 'Próximo cliente'}</h2>}
                   <div className={styles.pair}>
@@ -273,7 +158,7 @@ export default function Today() {
                         Os horários marcados pelos clientes aparecem aqui assim que entram.
                       </EmptyState>
                     )}
-                    {gap && <FreeTime gap={gap} day={day} wide={wide} />}
+                    {gap && <FreeSeat gap={gap} to={bookingAt(day, gap)} wide={wide} />}
                   </div>
                 </section>
               </div>
@@ -286,7 +171,8 @@ export default function Today() {
                   </div>
                   <Roll
                     items={items.filter(({ kind }) => kind !== 'past')}
-                    day={day}
+                    bookingAt={(item) => bookingAt(day, item)}
+                    note={(item, warning) => warning || item.service_name}
                     onOpen={(item) => setOpenId(item.id)}
                   />
                 </section>
@@ -298,13 +184,12 @@ export default function Today() {
                   <ul className={styles.pending}>
                     {late.map((item) => (
                       <li key={item.id}>
-                        <button type="button" className={styles.chair} onClick={() => setOpenId(item.id)}>
-                          <span>
-                            <strong>{item.user_name}</strong>
-                            <span>{priceOf(item)}</span>
-                          </span>
-                          <strong>{formatTime(item.time)}</strong>
-                        </button>
+                        <VisitRow
+                          appointment={item}
+                          detail={priceOf(item)}
+                          showEnd={false}
+                          onOpen={() => setOpenId(item.id)}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -313,7 +198,7 @@ export default function Today() {
 
               <div className={styles.bottom}>
                 <Revenue statistics={statistics} appointments={appointments} />
-                {wide && <NextQueue barberId={id} day={day} />}
+                {wide && <Queue barberId={id} day={day} />}
               </div>
 
               {opened && (

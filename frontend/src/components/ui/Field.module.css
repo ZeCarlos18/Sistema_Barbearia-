@@ -29,6 +29,15 @@ select.input {
   text-overflow: ellipsis;
 }
 
+select.boxed {
+  width: min(46vw, 260px);
+  padding: 0 40px 0 14px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-field);
+  background-position: right 12px center;
+  font-size: var(--text-24);
+}
+
 .input::-webkit-calendar-picker-indicator {
   width: 20px;
   height: 20px;

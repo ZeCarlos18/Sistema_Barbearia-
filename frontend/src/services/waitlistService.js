@@ -1,3 +1,4 @@
+import { isPast, toTime } from '../utils/dateUtils';
 import { apiFetch, sendJson } from './apiClient';
 
 export async function getMyWaitlist() {
@@ -38,6 +39,25 @@ export async function getWaitlistSlots(barberId, date) {
 export async function getSlotQueue(barberId, date, time) {
   const payload = await apiFetch(slotPath(barberId, date, time));
   return payload.data;
+}
+
+/** Os horários com fila de cada barbeiro num dia. */
+export function getQueues(barbers, date) {
+  return Promise.all(
+    barbers.map(async (barber) => ({ barber, slots: await getWaitlistSlots(barber.id, date) })),
+  );
+}
+
+/** A próxima fila do dia entre os barbeiros, com quem está nela, ou null. */
+export async function getNextQueue(barbers, date) {
+  const queues = await getQueues(barbers, date);
+  const [next] = queues
+    .flatMap(({ barber, slots }) => slots.map((slot) => ({ barber, time: toTime(slot.time) })))
+    .filter(({ time }) => !isPast(date, time))
+    .sort((a, b) => a.time.localeCompare(b.time));
+  if (!next) return null;
+  const { entries } = await getSlotQueue(next.barber.id, date, next.time);
+  return { ...next, entries };
 }
 
 /** Grava a ordem na sequência recebida e a aplica à fila. */

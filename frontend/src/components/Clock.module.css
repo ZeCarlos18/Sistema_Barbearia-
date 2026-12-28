@@ -1,0 +1,13 @@
+.clock strong {
+  display: block;
+  margin-top: 14px;
+  font: 900 8.5rem / 0.8 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+@media (min-width: 1024px) {
+  .clock strong {
+    margin-top: 34px;
+    font-size: clamp(8rem, 14.6vw, 13.25rem);
+  }
+}

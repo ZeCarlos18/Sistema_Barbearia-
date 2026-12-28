@@ -1,63 +1,60 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-16);
+  align-items: center;
+  justify-content: space-between;
+}
+
 .empty {
+  margin-top: var(--space-8);
   color: var(--text-muted);
-  font-size: var(--text-14);
 }
 
 .chart {
-  position: relative;
   display: grid;
   grid-template-columns: repeat(14, minmax(0, 1fr));
-  padding: var(--space-24) var(--space-16) var(--space-12);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
-.chart::before {
-  position: absolute;
-  top: var(--space-32);
-  right: var(--space-16);
-  left: var(--space-16);
-  height: 1px;
-  background: var(--line);
-  content: '';
-}
-
-.max {
-  position: absolute;
-  top: 10px;
-  left: var(--space-16);
-  color: var(--text-muted);
-  font-size: var(--text-12);
+  gap: 5px;
+  margin-top: 26px;
 }
 
 .column {
   position: relative;
-  padding-top: var(--space-8);
 }
 
 .plot {
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  flex-direction: column;
+  justify-content: flex-end;
   height: 160px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 3px solid var(--line);
 }
 
 .bar {
-  width: min(24px, 70%);
-  background: var(--action);
+  flex: none;
+  margin-bottom: -3px;
+  background: var(--ink);
+}
+
+.column:last-child .bar {
+  background: var(--accent);
 }
 
 .column:hover .bar {
-  background: var(--accent);
+  background: var(--action-hover);
+}
+
+.value {
+  align-self: center;
+  margin-bottom: 4px;
+  font: 700 1.375rem / 1 var(--font-display);
 }
 
 .label {
   display: block;
-  margin-top: var(--space-8);
+  margin-top: 8px;
   color: var(--text-muted);
-  font-size: var(--text-12);
-  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
   text-align: center;
   white-space: nowrap;
 }
@@ -65,14 +62,13 @@
 .tooltip {
   position: absolute;
   z-index: 1;
-  bottom: 100%;
+  bottom: calc(100% + 4px);
   left: 50%;
   display: none;
-  padding: var(--space-4) var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
-  background: var(--bg);
-  font-size: var(--text-12);
+  padding: var(--space-8) var(--space-12);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-14);
   white-space: nowrap;
   transform: translateX(-50%);
 }
@@ -93,26 +89,13 @@
 }
 
 .table {
-  margin-top: var(--space-8);
-  font-size: var(--text-14);
-}
-
-.table summary {
-  display: flex;
-  align-items: center;
-  min-height: var(--target);
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.table table {
   width: 100%;
   border-collapse: collapse;
 }
 
 .table th,
 .table td {
-  padding: var(--space-8) 0;
+  padding: var(--space-8) 0 var(--space-8) var(--space-16);
   border-bottom: var(--divider);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -123,7 +106,12 @@
   color: var(--text-muted);
 }
 
+.table td {
+  white-space: nowrap;
+}
+
 .table th:first-child {
+  padding-left: 0;
   text-align: left;
 }
 
@@ -132,7 +120,17 @@
     visibility: hidden;
   }
 
-  .column:nth-child(4n + 1) .label {
-    visibility: hidden;
+  .value {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 1024px) {
+  .chart {
+    gap: 10px;
+  }
+
+  .plot {
+    height: 236px;
   }
 }

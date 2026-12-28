@@ -5,21 +5,32 @@ import DayPicker from '../../components/DayPicker/DayPicker';
 import PageHeader from '../../components/PageHeader';
 import DaySlots from '../../components/SlotGrid/DaySlots';
 import Button from '../../components/ui/Button';
+import Choices from '../../components/ui/Choices';
 import { SelectField, TextField } from '../../components/ui/Field';
 import Notice from '../../components/ui/Notice';
+import SplitTicket from '../../components/ui/SplitTicket';
 import { AsyncView, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toastContext';
 import useAsync from '../../hooks/useAsync';
 import useSubmit from '../../hooks/useSubmit';
+import useWide from '../../hooks/useWide';
 import { createManualAppointment } from '../../services/appointmentService';
 import { getWorkingHours } from '../../services/availabilityService';
-import { getServices } from '../../services/bookingService';
-import { formatLongDay, formatRelativeDay, todayISO } from '../../utils/dateUtils';
-import { formatMoney, formatPhone, isValidPhone, onlyDigits } from '../../utils/format';
-import { firstOpenDay, isWorkingDay } from '../../utils/schedule';
+import { getBarbers, getServices } from '../../services/bookingService';
+import { formatRelativeDay, formatTime, todayISO } from '../../utils/dateUtils';
+import {
+  formatDuration,
+  formatPhone,
+  formatPrice,
+  isValidPhone,
+  onlyDigits,
+} from '../../utils/format';
+import { endTime, firstOpenDay, isWorkingDay } from '../../utils/schedule';
 import { getStoredUser } from '../../utils/session';
-import styles from './Barber.module.css';
+import styles from './ManualBooking.module.css';
 
+/** Até quantos barbeiros cabem como botões; acima disso, uma lista. */
+const MAX_BUTTONS = 6;
 const ONLY_LETTERS = /^[\p{L}\s]+$/u;
 
 function validate({ barberId, serviceId, time, name, phone }) {
@@ -48,9 +59,9 @@ function TimePicker({ barberId, serviceId, date: chosenDate, time, refresh, onDa
               isClosed={(day) => !isWorkingDay(hours, day)}
               onChange={onDate}
             />
-            <h3>{formatLongDay(date)}</h3>
             <DaySlots
               key={refresh}
+              onlyFree
               barberId={barberId}
               serviceId={serviceId}
               date={date}
@@ -65,6 +76,72 @@ function TimePicker({ barberId, serviceId, date: chosenDate, time, refresh, onDa
   );
 }
 
+const detailsOf = (service) => `${formatPrice(service.price)}, ${formatDuration(service.duration)}`;
+
+function ServiceChoice({ services, value, error, onChange }) {
+  const wide = useWide();
+  if (wide) {
+    return (
+      <Choices
+        legend="Serviço"
+        value={value}
+        error={error}
+        options={services.map((item) => ({ value: item.id, label: item.name, note: detailsOf(item) }))}
+        onChange={onChange}
+      />
+    );
+  }
+  return (
+    <SelectField
+      label="Serviço"
+      value={value}
+      error={error}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">Selecione o serviço</option>
+      {services.map((item) => (
+        <option key={item.id} value={item.id}>
+          {item.name}, {detailsOf(item)}
+        </option>
+      ))}
+    </SelectField>
+  );
+}
+
+function BarberChoice({ state, value, error, onChange }) {
+  const wide = useWide();
+  if (!wide || !state.data || state.data.length > MAX_BUTTONS) {
+    return <BarberSelect state={state} value={value} error={error} onChange={onChange} />;
+  }
+  return (
+    <Choices
+      legend="Barbeiro"
+      value={value}
+      error={error}
+      options={state.data.map(({ id, name }) => ({ value: id, label: name }))}
+      onChange={onChange}
+    />
+  );
+}
+
+/** O bilhete que está sendo montado: só o que já foi escolhido. */
+function Draft({ form, service }) {
+  const details = service
+    ? [service.name, `até ${formatTime(endTime(form.time, service.duration))}`, formatPrice(service.price)]
+    : [formatRelativeDay(form.date)];
+  return (
+    <div className={styles.draft}>
+      <strong>{formatTime(form.time)}</strong>
+      <div>
+        <h3>{form.name.trim() || 'Nome do cliente'}</h3>
+        <p>{details.join(', ')}</p>
+      </div>
+    </div>
+  );
+}
+
+const noBarbers = () => [];
+
 export default function ManualBooking() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -72,6 +149,7 @@ export default function ManualBooking() {
   const isChief = user.role === 'admin';
   const [params] = useSearchParams();
   const services = useAsync(getServices);
+  const barbers = useAsync(isChief ? getBarbers : noBarbers);
   const [refresh, setRefresh] = useState(0);
   const [errors, setErrors] = useState({});
   const [form, setForm] = useState({
@@ -113,6 +191,8 @@ export default function ManualBooking() {
     }
   });
 
+  const service = services.data?.find(({ id }) => String(id) === form.serviceId);
+
   function handleSubmit(event) {
     event.preventDefault();
     const found = validate(form);
@@ -127,81 +207,78 @@ export default function ManualBooking() {
         description="Para quem ligou ou chegou no balcão."
         back={{ to: '/agenda', label: 'Agenda' }}
       />
-      <form className={styles.manual} onSubmit={handleSubmit} noValidate>
-        <div className={styles.manualFields}>
-          {isChief && (
-            <BarberSelect
-              value={form.barberId}
-              error={errors.barberId}
-              onChange={(barberId) => change({ barberId, date: '', time: '' })}
+      <SplitTicket
+        as="form"
+        noValidate
+        onSubmit={handleSubmit}
+        aside={
+          <>
+            <fieldset className={styles.when}>
+              <legend>Dia e horário</legend>
+              {form.barberId ? (
+                <TimePicker
+                  barberId={form.barberId}
+                  serviceId={form.serviceId}
+                  date={form.date}
+                  time={form.time}
+                  refresh={refresh}
+                  onDate={(date) => change({ date, time: '' })}
+                  onTime={change}
+                />
+              ) : (
+                <EmptyState title="Escolha o barbeiro primeiro">
+                  Os horários livres dele aparecem aqui.
+                </EmptyState>
+              )}
+              {errors.time && <Notice tone="danger">{errors.time}</Notice>}
+            </fieldset>
+            <div className={styles.confirm}>
+              {form.time && <Draft form={form} service={service} />}
+              {error && <Notice tone="danger">{error}</Notice>}
+              <Button type="submit" full pending={pending}>
+                Agendar cliente
+              </Button>
+            </div>
+          </>
+        }
+      >
+        {isChief && (
+          <BarberChoice
+            state={barbers}
+            value={form.barberId}
+            error={errors.barberId}
+            onChange={(barberId) => change({ barberId, date: '', time: '' })}
+          />
+        )}
+        <TextField
+          label="Nome do cliente"
+          autoComplete="off"
+          value={form.name}
+          error={errors.name}
+          onChange={(event) => change({ name: event.target.value })}
+        />
+        <TextField
+          label="Celular com DDD (opcional)"
+          type="tel"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="(11) 98888-8888"
+          hint="Se o número já tiver cadastro, o horário vai para a conta dessa pessoa."
+          value={form.phone}
+          error={errors.phone}
+          onChange={(event) => change({ phone: formatPhone(event.target.value) })}
+        />
+        <AsyncView state={services} rows={1}>
+          {(items) => (
+            <ServiceChoice
+              services={items}
+              value={form.serviceId}
+              error={errors.serviceId}
+              onChange={(serviceId) => change({ serviceId })}
             />
           )}
-          <AsyncView state={services} rows={1}>
-            {(items) => (
-              <SelectField
-                label="Serviço"
-                value={form.serviceId}
-                error={errors.serviceId}
-                onChange={(event) => change({ serviceId: event.target.value })}
-              >
-                <option value="">Selecione o serviço</option>
-                {items.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name}, {formatMoney(service.price)}
-                  </option>
-                ))}
-              </SelectField>
-            )}
-          </AsyncView>
-          <TextField
-            label="Nome do cliente"
-            autoComplete="off"
-            value={form.name}
-            error={errors.name}
-            onChange={(event) => change({ name: event.target.value })}
-          />
-          <TextField
-            label="Celular com DDD (opcional)"
-            type="tel"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="(11) 98888-8888"
-            hint="Se o número já tiver cadastro, o horário vai para a conta dessa pessoa."
-            value={form.phone}
-            error={errors.phone}
-            onChange={(event) => change({ phone: formatPhone(event.target.value) })}
-          />
-        </div>
-
-        <fieldset className={styles.manualTime}>
-          <legend>Dia e horário</legend>
-          {form.barberId ? (
-            <TimePicker
-              barberId={form.barberId}
-              serviceId={form.serviceId}
-              date={form.date}
-              time={form.time}
-              refresh={refresh}
-              onDate={(date) => change({ date, time: '' })}
-              onTime={change}
-            />
-          ) : (
-            <EmptyState title="Escolha o barbeiro primeiro">
-              Os horários livres dele aparecem aqui.
-            </EmptyState>
-          )}
-          {errors.time && <Notice tone="danger">{errors.time}</Notice>}
-        </fieldset>
-
-        <div className={styles.manualSubmit}>
-          {error && <Notice tone="danger">{error}</Notice>}
-          <Button type="submit" full pending={pending}>
-            {form.time
-              ? `Agendar para ${formatRelativeDay(form.date).toLowerCase()}, ${form.time}`
-              : 'Agendar cliente'}
-          </Button>
-        </div>
-      </form>
+        </AsyncView>
+      </SplitTicket>
     </>
   );
 }

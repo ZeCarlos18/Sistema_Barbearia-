@@ -1,17 +1,20 @@
 import { useRef, useState } from 'react';
-import { FiCopy } from 'react-icons/fi';
+import { FiCamera } from 'react-icons/fi';
 import PageHeader from '../../components/PageHeader';
 import Avatar from '../../components/ui/Avatar';
 import Button from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import Notice from '../../components/ui/Notice';
+import SplitTicket from '../../components/ui/SplitTicket';
 import useSubmit from '../../hooks/useSubmit';
 import { createBarber, resendInvite } from '../../services/adminService';
 import { formatPhone, isValidEmail, isValidPhone, onlyDigits } from '../../utils/format';
 import { readPhoto } from '../../utils/photo';
-import styles from './Chief.module.css';
+import { describeWeek, formatHour } from '../../utils/schedule';
+import styles from './BarberCreate.module.css';
 
 const WEEK = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const BACK = { to: '/team', label: 'Equipe' };
 const ONLY_LETTERS = /^[\p{L}\s]+$/u;
 const EMPTY = {
   name: '',
@@ -36,7 +39,29 @@ function validate(form) {
   return errors;
 }
 
-function Created({ result, name, onAgain }) {
+/** O barbeiro como vai aparecer para os clientes; `photo` é a foto ou o botão de escolher. */
+function Preview({ form, photo, title }) {
+  const { availableDays: days, startTime, endTime } = form;
+  return (
+    <div className={styles.preview}>
+      {title && <h2>{title}</h2>}
+      {photo}
+      <div className={styles.who}>
+        <h3>{form.name.trim() || 'Nome do barbeiro'}</h3>
+        <p>
+          {days.length > 0 && <span>Atende {describeWeek(days)}</span>}
+          {startTime && endTime && (
+            <span>
+              Das {formatHour(startTime)} às {formatHour(endTime)}
+            </span>
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Created({ result, form, onAgain }) {
   const [copied, setCopied] = useState(false);
   const [inviteSent, setInviteSent] = useState(result.inviteSent);
   const password = result.generatedPassword;
@@ -56,41 +81,42 @@ function Created({ result, name, onAgain }) {
 
   return (
     <>
-      <PageHeader title={`${name} entrou na equipe`} back={{ to: '/team', label: 'Equipe' }} />
-      <div className={styles.created}>
+      <PageHeader title={`${form.name.trim()} entrou na equipe`} back={BACK} />
+      <SplitTicket
+        narrow
+        aside={
+          <Preview form={form} photo={<Avatar name={form.name} photoUrl={form.photoUrl} size={null} />} />
+        }
+      >
         {password && (
-          <>
-            <p>
-              Entregue esta senha temporária ao barbeiro. Ela aparece só agora, e a troca é feita na tela
-              Perfil.
-            </p>
-            <div className={styles.password}>
-              <code>{password}</code>
-              <Button variant="secondary" icon={FiCopy} onClick={copy}>
-                {copied ? 'Copiada' : 'Copiar'}
-              </Button>
-            </div>
-          </>
+          <div className={styles.password}>
+            <h2>Senha temporária</h2>
+            <code>{password}</code>
+            <p>Entregue esta senha ao barbeiro. Ela aparece só agora, e a troca é feita na tela Perfil.</p>
+          </div>
         )}
         {inviteSent === true && <p>O convite foi enviado por e-mail, com o link para criar a senha.</p>}
         {inviteSent === false && (
-          <Notice
-            tone="danger"
-            action={
-              <Button variant="secondary" pending={resend.pending} onClick={resend.submit}>
-                Reenviar convite
-              </Button>
-            }
-          >
+          <Notice tone="danger">
             {resend.error || 'A conta foi criada, mas o convite não saiu por e-mail.'}
           </Notice>
         )}
-        <div className={styles.buttons}>
-          <Button to="/team">Ver equipe</Button>
-          <Button variant="secondary" onClick={onAgain}>
-            Cadastrar outro
-          </Button>
-        </div>
+        {(password || inviteSent === false) && (
+          <div className={styles.buttons}>
+            {password && <Button onClick={copy}>{copied ? 'Senha copiada' : 'Copiar senha'}</Button>}
+            {inviteSent === false && (
+              <Button variant="secondary" pending={resend.pending} onClick={resend.submit}>
+                Reenviar convite
+              </Button>
+            )}
+          </div>
+        )}
+      </SplitTicket>
+      <div className={`${styles.buttons} ${styles.after}`}>
+        <Button to="/team">Ver equipe</Button>
+        <Button variant="secondary" onClick={onAgain}>
+          Cadastrar outro
+        </Button>
       </div>
     </>
   );
@@ -147,7 +173,7 @@ export default function BarberCreate() {
     return (
       <Created
         result={result}
-        name={form.name.trim()}
+        form={form}
         onAgain={() => {
           setForm(EMPTY);
           setResult(null);
@@ -156,36 +182,55 @@ export default function BarberCreate() {
     );
   }
 
+  const photo = (
+    <div className={styles.photo}>
+      <button
+        type="button"
+        className={form.photoUrl ? undefined : styles.empty}
+        aria-label={form.photoUrl ? 'Trocar foto' : undefined}
+        onClick={() => fileInput.current.click()}
+      >
+        {form.photoUrl ? (
+          <Avatar name={form.name} photoUrl={form.photoUrl} size={null} />
+        ) : (
+          <>
+            <FiCamera size={24} strokeWidth={2.5} aria-hidden="true" />
+            Pôr foto
+          </>
+        )}
+      </button>
+      {form.photoUrl && (
+        <Button variant="link" onClick={() => change('photoUrl', '')}>
+          Tirar foto
+        </Button>
+      )}
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/png, image/jpeg, image/webp"
+        aria-label="Foto do barbeiro"
+        hidden
+        onChange={choosePhoto}
+      />
+    </div>
+  );
+
   return (
     <>
-      <PageHeader title="Cadastrar barbeiro" back={{ to: '/team', label: 'Equipe' }} />
-      <form className={styles.form} onSubmit={handleSubmit} noValidate>
-        <div className={styles.photo}>
-          <Avatar name={form.name} photoUrl={form.photoUrl} size={72} />
-          <div>
-            <div className={styles.buttons}>
-              <Button variant="secondary" onClick={() => fileInput.current.click()}>
-                {form.photoUrl ? 'Trocar foto' : 'Escolher foto'}
-              </Button>
-              {form.photoUrl && (
-                <Button variant="quiet" onClick={() => change('photoUrl', '')}>
-                  Tirar foto
-                </Button>
-              )}
-            </div>
-            <p>Opcional. Sem foto, aparecem as iniciais.</p>
-          </div>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/png, image/jpeg, image/webp"
-            aria-label="Foto do barbeiro"
-            hidden
-            onChange={choosePhoto}
-          />
-        </div>
-        {errors.photoUrl && <Notice tone="danger">{errors.photoUrl}</Notice>}
-
+      <PageHeader title="Nova ficha de barbeiro" back={BACK} />
+      <SplitTicket
+        narrow
+        as="form"
+        noValidate
+        asideFirst
+        onSubmit={handleSubmit}
+        aside={
+          <>
+            <Preview form={form} photo={photo} title="Como o cliente vai ver" />
+            {errors.photoUrl && <Notice tone="danger">{errors.photoUrl}</Notice>}
+          </>
+        }
+      >
         <TextField
           label="Nome completo"
           autoComplete="off"
@@ -193,65 +238,76 @@ export default function BarberCreate() {
           error={errors.name}
           onChange={(event) => change('name', event.target.value)}
         />
-        <TextField
-          label="E-mail"
-          type="email"
-          autoComplete="off"
-          value={form.email}
-          error={errors.email}
-          onChange={(event) => change('email', event.target.value)}
-        />
-        <TextField
-          label="Celular com DDD"
-          type="tel"
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="(11) 98888-8888"
-          value={form.phone}
-          error={errors.phone}
-          onChange={(event) => change('phone', formatPhone(event.target.value))}
-        />
-
-        <fieldset className={styles.days}>
-          <legend>Dias de atendimento</legend>
-          <div>
-            {WEEK.map((label, day) => (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={form.availableDays.includes(day)}
-                onClick={() => toggleDay(day)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {errors.availableDays && <Notice tone="danger">{errors.availableDays}</Notice>}
-        </fieldset>
-
-        <div className={styles.hours}>
+        <div className={styles.contact}>
           <TextField
-            label="Começa às"
-            type="time"
-            step="1800"
-            value={form.startTime}
-            onChange={(event) => change('startTime', event.target.value)}
+            label="E-mail"
+            type="email"
+            autoComplete="off"
+            value={form.email}
+            error={errors.email}
+            onChange={(event) => change('email', event.target.value)}
           />
           <TextField
-            label="Termina às"
-            type="time"
-            step="1800"
-            value={form.endTime}
-            error={errors.endTime}
-            onChange={(event) => change('endTime', event.target.value)}
+            label="Celular com DDD"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="(11) 98888-8888"
+            value={form.phone}
+            error={errors.phone}
+            onChange={(event) => change('phone', formatPhone(event.target.value))}
           />
         </div>
 
+        <div className={styles.week}>
+          <fieldset className={styles.days}>
+            <legend>Dias de atendimento</legend>
+            <div>
+              {WEEK.map((label, day) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-label={label}
+                  aria-pressed={form.availableDays.includes(day)}
+                  onClick={() => toggleDay(day)}
+                >
+                  {label.slice(0, 3)}
+                </button>
+              ))}
+            </div>
+            {errors.availableDays && <Notice tone="danger">{errors.availableDays}</Notice>}
+          </fieldset>
+
+          <div className={styles.hours}>
+            <TextField
+              label="Começa às"
+              type="time"
+              step="1800"
+              value={form.startTime}
+              onChange={(event) => change('startTime', event.target.value)}
+            />
+            <TextField
+              label="Termina às"
+              type="time"
+              step="1800"
+              value={form.endTime}
+              error={errors.endTime}
+              onChange={(event) => change('endTime', event.target.value)}
+            />
+        </div>
+
+        </div>
+
         {error && <Notice tone="danger">{error}</Notice>}
-        <Button type="submit" pending={pending}>
-          Cadastrar barbeiro
-        </Button>
-      </form>
+        <div className={styles.buttons}>
+          <Button type="submit" pending={pending}>
+            Cadastrar barbeiro
+          </Button>
+          <Button variant="subtle" to="/team">
+            Cancelar
+          </Button>
+        </div>
+      </SplitTicket>
     </>
   );
 }

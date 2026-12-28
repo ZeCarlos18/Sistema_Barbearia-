@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FiArrowDown, FiArrowUp, FiPhone } from 'react-icons/fi';
+import { FiChevronDown, FiChevronUp, FiPhone } from 'react-icons/fi';
 import { useSearchParams } from 'react-router-dom';
 import BarberSelect from '../../components/BarberSelect';
 import DayPicker from '../../components/DayPicker/DayPicker';
@@ -12,11 +12,13 @@ import { AsyncView, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toastContext';
 import useAsync from '../../hooks/useAsync';
 import useSubmit from '../../hooks/useSubmit';
-import { getSlotQueue, getWaitlistSlots, saveQueueOrder } from '../../services/waitlistService';
-import { formatLongDay, todayISO, toTime } from '../../utils/dateUtils';
+import useWide from '../../hooks/useWide';
+import { getBarbers } from '../../services/bookingService';
+import { getQueues, getSlotQueue, saveQueueOrder } from '../../services/waitlistService';
+import { formatLongDay, formatTime, todayISO, toTime } from '../../utils/dateUtils';
 import { formatDuration, formatPhone, plural } from '../../utils/format';
 import { getStoredUser } from '../../utils/session';
-import styles from './Barber.module.css';
+import styles from './Waitlist.module.css';
 
 const SORTS = {
   arrival: { label: 'Quem chegou primeiro', compare: (a, b) => a.id - b.id },
@@ -35,6 +37,7 @@ function waitingTime(minutes) {
 /** Mostra a ordem salva e grava exatamente a que está na tela. */
 function QueueEditor({ entries: saved, locked, onSave }) {
   const toast = useToast();
+  const wide = useWide();
   const [entries, setEntries] = useState(saved);
   const changed = entries.some((entry, index) => entry.id !== saved[index].id);
 
@@ -49,29 +52,31 @@ function QueueEditor({ entries: saved, locked, onSave }) {
     setEntries(next);
   }
 
+  const sort = !locked && entries.length > 1 && (
+    <div className={styles.sort}>
+      <SelectField
+        label="Reordenar por"
+        value=""
+        onChange={(event) => setEntries([...entries].sort(SORTS[event.target.value].compare))}
+      >
+        <option value="" disabled>
+          Escolha um critério
+        </option>
+        {Object.entries(SORTS).map(([key, { label }]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </SelectField>
+    </div>
+  );
+
   return (
     <>
       {locked && (
         <Notice>Um cliente desta fila já foi chamado. A ordem fica travada até a resposta dele.</Notice>
       )}
-      {!locked && entries.length > 1 && (
-        <SelectField
-          label="Reordenar por"
-          value=""
-          onChange={(event) =>
-            setEntries([...entries].sort(SORTS[event.target.value].compare))
-          }
-        >
-          <option value="" disabled>
-            Escolha um critério
-          </option>
-          {Object.entries(SORTS).map(([key, { label }]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </SelectField>
-      )}
+      {wide && sort}
       <ol className={styles.queue}>
         {entries.map((entry, index) => (
           <li key={entry.id}>
@@ -91,13 +96,15 @@ function QueueEditor({ entries: saved, locked, onSave }) {
             {!locked && entries.length > 1 && (
               <div className={styles.move}>
                 <IconButton
-                  icon={FiArrowUp}
+                  icon={FiChevronUp}
+                  size={24}
                   label={`Subir ${entry.user_name}`}
                   disabled={index === 0}
                   onClick={() => move(index, -1)}
                 />
                 <IconButton
-                  icon={FiArrowDown}
+                  icon={FiChevronDown}
+                  size={24}
                   label={`Descer ${entry.user_name}`}
                   disabled={index === entries.length - 1}
                   onClick={() => move(index, 1)}
@@ -107,9 +114,11 @@ function QueueEditor({ entries: saved, locked, onSave }) {
           </li>
         ))}
       </ol>
+      {!wide && sort}
       {error && <Notice tone="danger">{error}</Notice>}
       {changed && (
         <div className={styles.saveBar}>
+          <p>Você mudou a ordem. Salve para valer.</p>
           <Button variant="secondary" onClick={() => setEntries(saved)}>
             Desfazer
           </Button>
@@ -147,43 +156,34 @@ function SlotQueue({ barberId, date, time }) {
   );
 }
 
-function DayQueues({ barberId, date }) {
+function DayQueues({ barberId, date, slots }) {
   const [chosen, setChosen] = useState('');
-  const load = useCallback(() => getWaitlistSlots(barberId, date), [barberId, date]);
-  const state = useAsync(load);
+  if (slots.length === 0) {
+    return (
+      <EmptyState title="Ninguém na fila neste dia">
+        A fila se forma quando um cliente quer um horário já ocupado.
+      </EmptyState>
+    );
+  }
+  const times = slots.map((slot) => toTime(slot.time));
+  const time = times.includes(chosen) ? chosen : times[0];
 
   return (
-    <AsyncView state={state}>
-      {(slots) => {
-        if (slots.length === 0) {
-          return (
-            <EmptyState title="Ninguém na fila neste dia">
-              A fila se forma quando um cliente quer um horário já ocupado.
-            </EmptyState>
-          );
-        }
-        const times = slots.map((slot) => toTime(slot.time));
-        const time = times.includes(chosen) ? chosen : times[0];
-        return (
-          <div className={styles.queues}>
-            <div className={styles.slotChoices} role="group" aria-label="Horário">
-              {slots.map((slot) => (
-                <button
-                  key={slot.time}
-                  type="button"
-                  aria-pressed={toTime(slot.time) === time}
-                  onClick={() => setChosen(toTime(slot.time))}
-                >
-                  <strong>{toTime(slot.time)}</strong>
-                  {plural(Number(slot.waiting_count), 'pessoa', 'pessoas')}
-                </button>
-              ))}
-            </div>
-            <SlotQueue key={time} barberId={barberId} date={date} time={time} />
-          </div>
-        );
-      }}
-    </AsyncView>
+    <>
+      <div className={styles.times} role="group" aria-label="Horário">
+        {slots.map((slot) => (
+          <button
+            key={slot.time}
+            type="button"
+            aria-pressed={toTime(slot.time) === time}
+            onClick={() => setChosen(toTime(slot.time))}
+          >
+            <strong>{formatTime(slot.time)}</strong> {slot.waiting_count} na fila
+          </button>
+        ))}
+      </div>
+      <SlotQueue key={time} barberId={barberId} date={date} time={time} />
+    </>
   );
 }
 
@@ -192,36 +192,61 @@ export default function Waitlist() {
   const [params, setParams] = useSearchParams();
   const isChief = user.role === 'admin';
   const date = params.get('date') || todayISO();
-  const barberId = isChief ? params.get('barber') || '' : user.id;
+
+  const load = useCallback(
+    async () => getQueues(isChief ? await getBarbers() : [{ id: user.id }], date),
+    [isChief, user.id, date],
+  );
+  const queues = useAsync(load);
+  const team = { ...queues, data: queues.data?.map(({ barber }) => barber) };
+
+  // Sem escolha, o chefe começa por quem tem gente esperando.
+  const chosen = isChief && params.get('barber');
+  const current = chosen
+    ? queues.data?.find(({ barber }) => String(barber.id) === chosen)
+    : queues.data?.find(({ slots }) => slots.length > 0) || queues.data?.[0];
 
   function update(key, value) {
     const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
+    next.set(key, value);
     setParams(next, { replace: true });
   }
 
   return (
-    <>
-      <PageHeader
-        title="Fila de espera"
-        description="Quando um horário é cancelado, a primeira pessoa da fila recebe o aviso."
-        back={isChief ? { to: `/agenda?barber=${barberId}&date=${date}`, label: 'Agenda' } : undefined}
-      />
-      <div className={styles.agenda}>
-        <div className={styles.filters}>
-          {isChief && <BarberSelect value={barberId} onChange={(id) => update('barber', id)} />}
-          <DayPicker value={date} min={todayISO()} onChange={(day) => update('date', day)} />
-        </div>
-        <section>
-          <h2 className={styles.dayTitle}>{formatLongDay(date)}</h2>
-          {barberId ? (
-            <DayQueues key={`${barberId}-${date}`} barberId={barberId} date={date} />
-          ) : (
-            <EmptyState title="Escolha um barbeiro">As filas do dia aparecem aqui.</EmptyState>
-          )}
-        </section>
+    <div className={styles.page}>
+      <div className={styles.side}>
+        <PageHeader title="Fila de espera" />
+        {isChief && (
+          <BarberSelect
+            state={team}
+            value={current?.barber.id ?? ''}
+            onChange={(id) => update('barber', id)}
+          />
+        )}
+        <DayPicker
+          wideMonth
+          value={date}
+          min={todayISO()}
+          onChange={(day) => update('date', day)}
+        />
       </div>
-    </>
+      <section className={styles.day}>
+        <h2>{formatLongDay(date)}</h2>
+        <AsyncView state={queues}>
+          {() =>
+            current ? (
+              <DayQueues
+                key={current.barber.id}
+                barberId={current.barber.id}
+                date={date}
+                slots={current.slots}
+              />
+            ) : (
+              <EmptyState title="Escolha um barbeiro">As filas do dia aparecem aqui.</EmptyState>
+            )
+          }
+        </AsyncView>
+      </section>
+    </div>
   );
 }

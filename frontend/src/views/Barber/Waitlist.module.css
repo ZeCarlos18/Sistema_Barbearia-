@@ -1,0 +1,211 @@
+.page,
+.side,
+.day {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+
+.side > header {
+  margin-bottom: 0;
+}
+
+.day h2 {
+  display: none;
+}
+
+.times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.times button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: 58px;
+  padding: 0 18px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-field);
+  background: var(--paper);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.times button:hover {
+  border-color: var(--border);
+}
+
+.times strong {
+  font: 800 1.875rem / 1 var(--font-display);
+}
+
+.times button[aria-pressed='true'] {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.queue {
+  display: grid;
+  gap: 10px;
+}
+
+.queue li {
+  --cut: 72px;
+
+  display: flex;
+  align-items: center;
+  min-height: 122px;
+  background: var(--paper);
+  mask:
+    radial-gradient(circle 9px at var(--cut) 0, #0000 97%, #000),
+    radial-gradient(circle 9px at var(--cut) 100%, #0000 97%, #000);
+  mask-composite: intersect;
+}
+
+.position {
+  flex: none;
+  width: var(--cut);
+  font: 900 4.5rem / 0.9 var(--font-display);
+  text-align: center;
+}
+
+.client {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 2px 8px 0 18px;
+  border-left: var(--divider);
+}
+
+.client h3 {
+  overflow-wrap: anywhere;
+}
+
+.client p {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.phone {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 36px;
+  font-weight: 700;
+}
+
+.move {
+  display: grid;
+  gap: 8px;
+  margin-right: 12px;
+}
+
+.move button {
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--border);
+}
+
+.saveBar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.saveBar p {
+  grid-column: 1 / -1;
+  font-weight: 700;
+}
+
+@media (min-width: 1024px) {
+  .page {
+    grid-template-columns: 290px minmax(0, 1fr);
+    gap: 56px;
+  }
+
+  .side {
+    --day: 44px;
+  }
+
+  .side > header {
+    margin-bottom: 10px;
+  }
+
+  .side h1 {
+    font-size: 4.5rem;
+  }
+
+  .day {
+    padding-top: 10px;
+  }
+
+  .day h2 {
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  /* Ao lado dos horários fica o campo de reordenar, que vem logo abaixo na página. */
+  .times {
+    display: flex;
+    flex-wrap: wrap;
+    padding-right: 300px;
+  }
+
+  .sort {
+    justify-self: end;
+    width: 270px;
+    margin-top: -92px;
+  }
+
+  .queue li {
+    --cut: 130px;
+
+    min-height: 150px;
+  }
+
+  .position {
+    font-size: 6.25rem;
+  }
+
+  .client {
+    margin: 18px 0;
+    padding: 4px 24px 0 30px;
+  }
+
+  .client h3 {
+    font-size: 2.375rem;
+  }
+
+  .move {
+    display: flex;
+    margin-right: 26px;
+  }
+
+  .saveBar {
+    --text: var(--paper);
+    --border: var(--paper);
+    --surface-2: var(--action-hover);
+    --focus: var(--paper);
+    --action: var(--paper);
+    --action-hover: var(--tint);
+    --on-action: var(--ink);
+
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 16px 16px 16px 28px;
+    background: var(--ink);
+    color: var(--text);
+  }
+
+  .saveBar p {
+    margin-right: auto;
+  }
+}

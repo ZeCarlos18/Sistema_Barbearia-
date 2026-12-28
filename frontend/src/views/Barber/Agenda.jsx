@@ -1,125 +1,31 @@
 import { useCallback, useState } from 'react';
-import { FiPlus } from 'react-icons/fi';
 import { useSearchParams } from 'react-router-dom';
-import AppointmentDialog from '../../components/AppointmentDialog';
 import BarberSelect from '../../components/BarberSelect';
 import DayPicker from '../../components/DayPicker/DayPicker';
 import PageHeader from '../../components/PageHeader';
 import Button from '../../components/ui/Button';
-import Modal, { ConfirmDialog } from '../../components/ui/Modal';
-import Notice from '../../components/ui/Notice';
 import { AsyncView, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toastContext';
 import { FEATURES, isEnabled } from '../../config/features';
 import useAsync from '../../hooks/useAsync';
 import useNow from '../../hooks/useNow';
-import useSubmit from '../../hooks/useSubmit';
 import useWide from '../../hooks/useWide';
 import { getBarberSchedule } from '../../services/appointmentService';
-import { createBlock, getBlocks, getWorkingHours, removeBlock } from '../../services/availabilityService';
+import { getBlocks, getWorkingHours } from '../../services/availabilityService';
 import { getBarberDashboard } from '../../services/barberService';
-import { formatDayTitle, formatLongDay, formatTime, isPast, toDay, todayISO } from '../../utils/dateUtils';
-import { buildDay, endTime, isOpen, mergeDay } from '../../utils/schedule';
+import { getBarbers } from '../../services/bookingService';
+import { formatDayTitle, isPast, todayISO } from '../../utils/dateUtils';
+import { buildDay, isOpen, mergeDay } from '../../utils/schedule';
 import { getStoredUser } from '../../utils/session';
+import ShopAgenda from '../Chief/ShopAgenda';
 import BlockDayDialog from './BlockDayDialog';
 import DaySheet from './DaySheet';
+import SelectedDialog from './SelectedDialog';
 import styles from './Agenda.module.css';
 
-function blockDetails(block) {
-  const oneDay = toDay(block.start_date) === toDay(block.end_date);
-  const days = oneDay
-    ? formatLongDay(block.start_date)
-    : `${formatLongDay(block.start_date)} até ${formatLongDay(block.end_date).toLowerCase()}`;
-  if (!block.start_time) return `${days}, o dia todo`;
-  // A API bloqueia também a meia hora que começa na hora final.
-  const end = formatTime(endTime(block.end_time, 30));
-  return `${days}, das ${formatTime(block.start_time)} às ${end}`;
-}
+const noBarbers = () => [];
 
-function SlotDialog({ barberId, date, time, next, onDone, onClose }) {
-  const { submit, pending, error } = useSubmit(async () => {
-    await createBlock({
-      barberId,
-      startDate: date,
-      endDate: date,
-      startTime: time,
-      endTime: time,
-      reason: 'Horário bloqueado',
-      action: 'maintenance_warning',
-    });
-    onDone();
-  });
-
-  return (
-    <Modal
-      title={`${formatTime(time)} está livre`}
-      onClose={onClose}
-      footer={
-        <>
-          <Button
-            full
-            icon={FiPlus}
-            to={`/bookings/new?barber=${barberId}&date=${date}&time=${time}`}
-          >
-            Agendar cliente
-          </Button>
-          <Button full variant="secondary" pending={pending} onClick={submit}>
-            Bloquear horário
-          </Button>
-        </>
-      }
-    >
-      <p>
-        {formatLongDay(date)}.{' '}
-        {next ? `O próximo cliente é às ${formatTime(next.time)}.` : 'Não há mais clientes depois.'}
-      </p>
-      {error && <Notice tone="danger">{error}</Notice>}
-    </Modal>
-  );
-}
-
-/** As janelas que abrem ao tocar num item do dia. */
-function SelectedDialog({ selected, barberId, date, items, onFinish, onClose }) {
-  if (selected.appointment) {
-    return (
-      <AppointmentDialog
-        appointment={selected.appointment}
-        onChange={() => onFinish()}
-        onClose={onClose}
-      />
-    );
-  }
-  if (selected.block) {
-    return (
-      <ConfirmDialog
-        title="Reabrir horário?"
-        confirmLabel="Reabrir horário"
-        onClose={onClose}
-        onConfirm={async () => {
-          await removeBlock(selected.block.id);
-          onFinish('Horário reaberto.');
-        }}
-      >
-        <p>
-          Remove o bloqueio inteiro: {blockDetails(selected.block)}. Agendamentos que ele cancelou não
-          voltam.
-        </p>
-      </ConfirmDialog>
-    );
-  }
-  return (
-    <SlotDialog
-      barberId={barberId}
-      date={date}
-      time={selected.time}
-      next={items.find((item) => item.kind === 'visit' && item.time > selected.time)}
-      onDone={() => onFinish(`Horário das ${formatTime(selected.time)} bloqueado.`)}
-      onClose={onClose}
-    />
-  );
-}
-
-export default function Agenda() {
+function BarberAgenda() {
   const user = getStoredUser();
   const toast = useToast();
   const wide = useWide();
@@ -128,7 +34,8 @@ export default function Agenda() {
   const [blockingDay, setBlockingDay] = useState(false);
   const isChief = user.role === 'admin';
   const date = params.get('date') || todayISO();
-  const barberId = isChief ? params.get('barber') || '' : user.id;
+  const barbers = useAsync(isChief ? getBarbers : noBarbers);
+  const barberId = isChief ? params.get('barber') || barbers.data?.[0]?.id || '' : user.id;
 
   const load = useCallback(async () => {
     if (!barberId) return null;
@@ -138,7 +45,7 @@ export default function Agenda() {
       getBlocks(barberId),
       getWorkingHours(barberId),
     ]);
-    return { hours, blocks, appointments: mergeDay(schedule, dashboard, date) };
+    return { hours, blocks, appointments: mergeDay(schedule, dashboard?.appointments.today || [], date) };
   }, [barberId, date]);
   const state = useAsync(load);
   useNow();
@@ -165,6 +72,14 @@ export default function Agenda() {
       Bloquear o dia
     </Button>
   );
+  const chooser = isChief && (
+    <BarberSelect
+      boxed={!wide}
+      state={barbers}
+      value={barberId}
+      onChange={(id) => update('barber', id)}
+    />
+  );
   const queue = (
     <Button
       variant="secondary"
@@ -177,12 +92,17 @@ export default function Agenda() {
   return (
     <div className={styles.agenda}>
       <div className={styles.side}>
-        <PageHeader title={formatDayTitle(date)} actions={!wide && blockDay} />
-        {isChief && <BarberSelect value={barberId} onChange={(id) => update('barber', id)} />}
+        <PageHeader title={formatDayTitle(date)} actions={!wide && (chooser || blockDay)} />
+        {wide && chooser}
         <DayPicker wideMonth value={date} onChange={(day) => update('date', day)} />
         {date !== todayISO() && (
           <Button variant="link" onClick={() => update('date', '')}>
             Voltar para hoje
+          </Button>
+        )}
+        {wide && isChief && (
+          <Button variant="secondary" to={`/agenda?date=${date}`}>
+            Ver todos os barbeiros
           </Button>
         )}
         {wide && blockDay}
@@ -210,14 +130,14 @@ export default function Agenda() {
         ) : (
           <EmptyState title="Escolha um barbeiro">A agenda do dia aparece aqui.</EmptyState>
         )}
+        {!wide && isChief && blockDay}
         {!wide && queue}
       </div>
 
       {blockingDay && (
         <BlockDayDialog
-          barberId={barberId}
+          barbers={[{ id: barberId, appointments: state.data.appointments.filter(isOpen) }]}
           date={date}
-          appointments={state.data.appointments.filter(isOpen)}
           onDone={() => finish('Dia bloqueado.')}
           onClose={() => setBlockingDay(false)}
         />
@@ -234,4 +154,12 @@ export default function Agenda() {
       )}
     </div>
   );
+}
+
+/** No computador, o chefe vê todos os barbeiros juntos até escolher um. */
+export default function Agenda() {
+  const wide = useWide();
+  const [params] = useSearchParams();
+  const everyone = wide && getStoredUser().role === 'admin' && !params.get('barber');
+  return everyone ? <ShopAgenda /> : <BarberAgenda />;
 }

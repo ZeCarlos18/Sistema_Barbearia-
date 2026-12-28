@@ -1,112 +1,243 @@
-import { useCallback } from 'react';
-import { FiChevronRight } from 'react-icons/fi';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
+import AppointmentDialog from '../../components/AppointmentDialog';
+import Clock from '../../components/Clock';
+import NextQueue from '../../components/NextQueue/NextQueue';
 import PageHeader from '../../components/PageHeader';
-import Stat, { StatRow } from '../../components/Stat/Stat';
-import Avatar from '../../components/ui/Avatar';
+import Roll from '../../components/Roll/Roll';
+import { FreeSeat, VisitRow, untilOf } from '../../components/Seat/Seat';
 import Button from '../../components/ui/Button';
 import { AsyncView, EmptyState } from '../../components/ui/States';
+import Ticket from '../../components/ui/Ticket';
+import VisitStubs, { StubLegend } from '../../components/VisitStubs/VisitStubs';
 import useAsync from '../../hooks/useAsync';
-import { fetchSummary, fetchTeam } from '../../services/adminService';
-import { getAppointmentsByDate } from '../../services/appointmentService';
-import { formatLongDay, isPast, todayISO } from '../../utils/dateUtils';
-import { formatMoney, plural } from '../../utils/format';
-import styles from './Chief.module.css';
+import useNow from '../../hooks/useNow';
+import useWide from '../../hooks/useWide';
+import { fetchSummary } from '../../services/adminService';
+import { getShopDay } from '../../services/shopService';
+import { getNextQueue } from '../../services/waitlistService';
+import { formatTime } from '../../utils/dateUtils';
+import { firstName, formatPrice } from '../../utils/format';
+import { buildDay, describeDay, firstGap, visitState } from '../../utils/schedule';
+import styles from './Summary.module.css';
 
-const isOpen = ({ status }) => status === 'pending' || status === 'confirmed';
+/** Quantas cadeiras cabem ao lado do relógio; com mais, ele fica em cima. */
+const BESIDE_CLOCK = 3;
 
-function countAppointments(appointments) {
-  return {
-    appointments: appointments.length,
-    completed: appointments.filter((item) => item.status === 'completed').length,
-    remaining: appointments.filter((item) => isOpen(item) && !isPast(item.date, item.time)).length,
-  };
-}
-
-/** Enquanto o resumo do servidor não existe: só contagens, sem somar valores aqui. */
-async function buildFromAppointments(date) {
-  const [appointments, team] = await Promise.all([getAppointmentsByDate(date), fetchTeam()]);
-  const valid = appointments.filter(({ status }) => status !== 'cancelled' && status !== 'no_show');
-  return {
-    totals: countAppointments(valid),
-    barbers: team
-      .filter((barber) => barber.active)
-      .map((barber) => ({
-        ...barber,
-        ...countAppointments(valid.filter((item) => item.barber_id === barber.id)),
-      })),
-  };
-}
-
-async function loadSummary(date) {
+/** Os valores são do servidor. Enquanto a rota do resumo não existe, a tela mostra só contagens. */
+async function loadMoney(date) {
   try {
     return await fetchSummary(date);
   } catch (error) {
     if (error.status !== 404) throw error;
-    return buildFromAppointments(date);
+    return null;
   }
 }
 
+/** O que está acontecendo com cada barbeiro: alguém na cadeira, um vago ou o próximo cliente. */
+function readSeat(barber, day) {
+  const inState = (wanted) => barber.appointments.find((item) => visitState(item) === wanted);
+  const seated = inState('now');
+  const gap = seated ? undefined : firstGap(buildDay({ date: day, ...barber }));
+  return { barber, gap, visit: seated || (gap ? undefined : inState('next')) };
+}
+
+function SeatTicket({ visit, barber, onOpen }) {
+  return (
+    <Ticket
+      tone={visitState(visit) === 'now' ? 'now' : undefined}
+      stub={
+        <div className={styles.line}>
+          <span>{visit.service_name}</span>
+          <strong>{untilOf(visit)}</strong>
+        </div>
+      }
+    >
+      <div className={styles.line}>
+        <strong className={styles.hour}>{formatTime(visit.time)}</strong>
+        <strong>com {firstName(barber.name)}</strong>
+      </div>
+      <h3>
+        <button type="button" className={styles.name} onClick={onOpen}>
+          {visit.user_name}
+        </button>
+      </h3>
+    </Ticket>
+  );
+}
+
+function Seats({ barbers, day, wide, onOpen }) {
+  const seats = barbers.map((barber) => readSeat(barber, day));
+  const busy = seats.filter(({ visit, gap }) => visit || gap);
+  if (busy.length === 0) return null;
+  // No celular, quem está sendo atendido vem antes dos horários vagos.
+  const ordered = wide ? busy : [...busy].sort((a, b) => Boolean(b.visit) - Boolean(a.visit));
+
+  return (
+    <section className={styles.place}>
+      <h2>As cadeiras agora</h2>
+      <div className={styles.seats}>
+        {ordered.map(({ barber, visit, gap }) => {
+          if (gap) {
+            const to = `/bookings/new?barber=${barber.id}&date=${day}&time=${gap.time}`;
+            return <FreeSeat key={barber.id} gap={gap} to={to} barber={barber.name} wide={wide} />;
+          }
+          const open = () => onOpen(visit.id);
+          if (wide) return <SeatTicket key={barber.id} visit={visit} barber={barber} onOpen={open} />;
+          return (
+            <VisitRow
+              key={barber.id}
+              appointment={visit}
+              detail={`${visit.service_name} com ${firstName(barber.name)}`}
+              onOpen={open}
+            />
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Amount({ billed, forecast, note }) {
+  return (
+    <>
+      <strong>{formatPrice(billed)}</strong>
+      <span>
+        de {formatPrice(forecast)}
+        {note}
+      </span>
+    </>
+  );
+}
+
+function Billing({ barbers, money, wide }) {
+  const all = barbers.flatMap(({ appointments }) => appointments);
+  const amounts = new Map(money?.barbers.map((item) => [item.id, item]));
+
+  return (
+    <section className={styles.billing}>
+      <header>
+        <h2>{money ? 'Faturado hoje' : 'Atendimentos de hoje'}</h2>
+        <p className={styles.amount}>
+          {money ? (
+            <Amount {...money.totals} note=" previstos" />
+          ) : (
+            <span>{describeDay(all) || 'Sem clientes hoje'}</span>
+          )}
+        </p>
+        <StubLegend />
+      </header>
+      <ul>
+        {barbers.map((barber) => {
+          const amount = amounts.get(barber.id);
+          const count = describeDay(barber.appointments) || 'Sem clientes hoje';
+          return (
+            <li key={barber.id}>
+              <Link to={`/team/${barber.id}`}>
+                <h3>{wide ? barber.name : firstName(barber.name)}</h3>
+                <VisitStubs small appointments={barber.appointments} />
+                <span className="visually-hidden">{amount && `${count}.`}</span>
+                <span className={styles.amount}>
+                  {amount ? <Amount {...amount} /> : <span>{count}</span>}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** A fila é um atalho: sem fila, ou sem resposta, não aparece. */
+function Queue({ barbers, day }) {
+  const load = useCallback(() => getNextQueue(barbers, day), [barbers, day]);
+  const { data } = useAsync(load);
+  if (!data) return null;
+  return (
+    <NextQueue
+      time={data.time}
+      entries={data.entries}
+      barber={data.barber.name}
+      to={`/waitlist?barber=${data.barber.id}&date=${day}`}
+    />
+  );
+}
+
 export default function Summary() {
-  const today = todayISO();
-  const load = useCallback(() => loadSummary(today), [today]);
+  const { day, time } = useNow();
+  const wide = useWide();
+  const [openId, setOpenId] = useState(null);
+  const load = useCallback(async () => {
+    const [barbers, money] = await Promise.all([getShopDay(day), loadMoney(day)]);
+    return { barbers, money };
+  }, [day]);
   const state = useAsync(load);
 
   return (
     <>
-      <PageHeader title="Resumo de hoje" description={formatLongDay(today)} />
+      <PageHeader hidden title="Resumo de hoje" />
       <AsyncView state={state}>
-        {({ totals, barbers }) => (
-          <div className={styles.sections}>
-            <StatRow>
-              <Stat label="Atendimentos" value={totals.appointments} />
-              <Stat label="Concluídos" value={totals.completed} />
-              <Stat label="Restantes" value={totals.remaining} />
-              {totals.forecast !== undefined && (
-                <Stat label="Previsto" value={formatMoney(totals.forecast)} />
+        {({ barbers, money }) => {
+          const visits = barbers
+            .flatMap(({ appointments }) => appointments)
+            .sort((a, b) => a.time.localeCompare(b.time));
+          const opened = visits.find(({ id }) => id === openId);
+          const names = new Map(barbers.map(({ id, name }) => [id, firstName(name)]));
+
+          return (
+            <div className={styles.summary}>
+              <div className={barbers.length > BESIDE_CLOCK ? styles.top : `${styles.top} ${styles.beside}`}>
+                <Clock day={day} time={time} />
+                {barbers.length > 0 ? (
+                  <Seats barbers={barbers} day={day} wide={wide} onOpen={setOpenId} />
+                ) : (
+                  <EmptyState
+                    title="Nenhum barbeiro na equipe"
+                    action={<Button to="/team/new">Cadastrar barbeiro</Button>}
+                  >
+                    Cadastre a equipe para os clientes poderem agendar.
+                  </EmptyState>
+                )}
+              </div>
+
+              {wide && visits.length > 0 && (
+                <section>
+                  <div className={styles.line}>
+                    <h2>O rolo de hoje</h2>
+                    <span>{describeDay(visits)}</span>
+                  </div>
+                  <Roll
+                    bleed
+                    items={visits.map((appointment) => ({ time: appointment.time, appointment }))}
+                    note={({ barber_id: id }, warning) =>
+                      warning ? `${names.get(id)}, ${warning.toLowerCase()}` : names.get(id)
+                    }
+                    onOpen={({ id }) => setOpenId(id)}
+                  />
+                </section>
               )}
-              {totals.billed !== undefined && (
-                <Stat label="Faturado" value={formatMoney(totals.billed)} />
+
+              {barbers.length > 0 && (
+                <div className={styles.bottom}>
+                  <Billing barbers={barbers} money={money} wide={wide} />
+                  {wide && <Queue barbers={barbers} day={day} />}
+                </div>
               )}
-            </StatRow>
-            <section>
-              <h2>Por barbeiro</h2>
-              {barbers.length === 0 ? (
-                <EmptyState
-                  title="Nenhum barbeiro na equipe"
-                  action={<Button to="/team/new">Cadastrar barbeiro</Button>}
-                >
-                  Cadastre a equipe para os clientes poderem agendar.
-                </EmptyState>
-              ) : (
-                <ul className={styles.people}>
-                  {barbers.map((barber) => (
-                    <li key={barber.id}>
-                      <Link to={`/agenda?barber=${barber.id}`}>
-                        <Avatar name={barber.name} photoUrl={barber.photoUrl} />
-                        <span className={styles.person}>
-                          <strong>{barber.name}</strong>
-                          <span>
-                            {barber.appointments === 0
-                              ? 'Sem clientes hoje'
-                              : `${plural(barber.appointments, 'cliente', 'clientes')}, ${barber.remaining} por vir`}
-                          </span>
-                        </span>
-                        {barber.forecast !== undefined && (
-                          <span className={styles.amount}>
-                            <span>Previsto {formatMoney(barber.forecast)}</span>
-                            <span>Faturado {formatMoney(barber.billed)}</span>
-                          </span>
-                        )}
-                        <FiChevronRight size={20} aria-hidden="true" />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+
+              {opened && (
+                <AppointmentDialog
+                  appointment={opened}
+                  onChange={() => {
+                    setOpenId(null);
+                    state.reload();
+                  }}
+                  onClose={() => setOpenId(null)}
+                />
               )}
-            </section>
-          </div>
-        )}
+            </div>
+          );
+        }}
       </AsyncView>
     </>
   );

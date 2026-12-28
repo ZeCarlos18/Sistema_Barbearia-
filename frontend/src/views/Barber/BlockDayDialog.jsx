@@ -12,8 +12,11 @@ const ACTIONS = [
   { value: 'auto_cancel', label: 'Cancelar e avisar o cliente' },
 ];
 
-export default function BlockDayDialog({ barberId, date, appointments, onDone, onClose }) {
+/** `barbers`: { id, name, appointments } de quem pode ter o dia bloqueado. Com mais de um, pergunta. */
+export default function BlockDayDialog({ barbers, date, onDone, onClose }) {
+  const [barberId, setBarberId] = useState(barbers[0].id);
   const [action, setAction] = useState(ACTIONS[0].value);
+  const { appointments } = barbers.find(({ id }) => id === barberId);
 
   return (
     <ConfirmDialog
@@ -34,6 +37,19 @@ export default function BlockDayDialog({ barberId, date, appointments, onDone, o
       }}
     >
       <p>{formatLongDay(date)} deixa de receber agendamentos.</p>
+      {barbers.length > 1 && (
+        <SelectField
+          label="Barbeiro"
+          value={barberId}
+          onChange={(event) => setBarberId(Number(event.target.value))}
+        >
+          {barbers.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </SelectField>
+      )}
       {appointments.length > 0 && (
         <SelectField
           label={`O que fazer com ${plural(appointments.length, 'cliente já marcado', 'clientes já marcados')}`}

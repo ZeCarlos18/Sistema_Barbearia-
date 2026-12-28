@@ -276,17 +276,40 @@ describe('C-11 previsto e faturado vêm do servidor', () => {
   });
 });
 
-test('C-12 resumo do chefe com valores por barbeiro', async () => {
-  signIn({ role: 'admin' });
-  mockApi({
-    'GET /api/admin/summary*': {
-      totals: { appointments: 12, completed: 5, remaining: 7, forecast: 540, billed: 225 },
-      barbers: [{ id: 2, name: 'Lucas', photoUrl: null, appointments: 6, completed: 3, remaining: 3, forecast: 270, billed: 135 }],
-    },
+describe('C-12 resumo do chefe', () => {
+  const today = { ...appointment, date: todayISO(), time: '09:00:00', status: 'completed' };
+  const shop = {
+    'GET /api/users/barbers': [{ id: 2, name: 'Lucas Almeida' }],
+    'GET /api/services': [{ id: 3, name: 'Corte', price: '50.00', duration: 45 }],
+    'GET /api/appointments/date/*': [today, { ...today, id: 6, status: 'cancelled' }],
+    'GET /api/appointments/schedule/2/date/*': { appointments: [] },
+    'GET /api/barber-availability/2': dayRoutes['GET /api/barber-availability/2'],
+  };
+  const section = async (name) => (await screen.findByRole('heading', { name })).closest('section');
+
+  beforeEach(() => signIn({ role: 'admin', id: 9 }));
+
+  test('mostra os valores que o servidor somou', async () => {
+    mockApi({
+      ...shop,
+      'GET /api/admin/summary*': {
+        totals: { appointments: 12, completed: 5, remaining: 7, forecast: 540, billed: 225 },
+        barbers: [{ id: 2, name: 'Lucas Almeida', forecast: 270, billed: 135 }],
+      },
+    });
+    open('/summary');
+    const billing = await section('Faturado hoje');
+    expect(billing).toHaveTextContent(/R\$\s225.*de R\$\s540 previstos/);
+    expect(within(billing).getByRole('link')).toHaveTextContent(/Lucas.*R\$\s135.*de R\$\s270/);
   });
-  open('/summary');
-  expect(await screen.findByText(/Previsto R\$\s270,00/)).toBeInTheDocument();
-  expect(screen.getByText('6 clientes, 3 por vir')).toBeInTheDocument();
+
+  test('sem a rota, conta os atendimentos e não inventa valores', async () => {
+    mockApi({ ...shop, 'GET /api/admin/summary*': { status: 404, message: 'Rota não encontrada' } });
+    open('/summary');
+    const billing = await section('Atendimentos de hoje');
+    expect(within(billing).getByRole('link')).toHaveTextContent('1 atendido');
+    expect(billing).not.toHaveTextContent('R$');
+  });
 });
 
 test('C-14 excluir a conta pede a senha e encerra a sessão', async () => {

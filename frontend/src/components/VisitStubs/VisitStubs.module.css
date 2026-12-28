@@ -1,0 +1,93 @@
+/* Cheio é atendido, vermelho é agora, vazio é por vir. */
+.stubs {
+  --bite: 5px;
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stubs span {
+  width: 44px;
+  height: 62px;
+  border: 2px solid var(--text-muted);
+}
+
+.stubs .done,
+.stubs .now {
+  border: 0;
+  background: var(--ink);
+  mask:
+    radial-gradient(circle var(--bite) at 0 50%, #0000 97%, #000),
+    radial-gradient(circle var(--bite) at 100% 50%, #0000 97%, #000);
+  mask-composite: intersect;
+}
+
+.stubs .now {
+  background: var(--accent);
+}
+
+.stubs .late {
+  border-color: var(--ink);
+}
+
+.stubs .missed {
+  border-style: dashed;
+}
+
+.small {
+  --bite: 3.5px;
+
+  gap: 5px;
+}
+
+.small span {
+  width: 20px;
+  height: 28px;
+}
+
+.legend {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .stubs:not(.small) span {
+    width: 58px;
+    height: 96px;
+  }
+
+  .small span {
+    width: 28px;
+    height: 36px;
+  }
+
+  .legend {
+    display: flex;
+    gap: 18px;
+    justify-content: flex-end;
+    font-size: var(--text-14);
+  }
+
+  .legend li {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+  }
+
+  .legend li::before {
+    width: 13px;
+    height: 16px;
+    border: 2px solid var(--text-muted);
+    content: '';
+  }
+
+  .legend .done::before {
+    border-color: var(--ink);
+    background: var(--ink);
+  }
+
+  .legend .now::before {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+}

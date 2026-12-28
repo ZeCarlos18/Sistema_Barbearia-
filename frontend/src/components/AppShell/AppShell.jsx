@@ -2,9 +2,11 @@ import { Suspense, useCallback, useState } from 'react';
 import { FiBell, FiPlus, FiUser } from 'react-icons/fi';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import useAsync from '../../hooks/useAsync';
+import useWide from '../../hooks/useWide';
 import { logout } from '../../services/authService';
+import { getBarbers } from '../../services/bookingService';
 import { getUnreadCount } from '../../services/notificationService';
-import { getWaitlistSlots } from '../../services/waitlistService';
+import { getQueues } from '../../services/waitlistService';
 import { todayISO } from '../../utils/dateUtils';
 import { firstName } from '../../utils/format';
 import { getStoredUser } from '../../utils/session';
@@ -25,10 +27,12 @@ function BellButton({ unread, onClick }) {
   );
 }
 
-/** Quantas pessoas esperam vaga hoje com este barbeiro. */
-async function countWaiting(barberId) {
-  const slots = await getWaitlistSlots(barberId, todayISO());
-  return slots.reduce((total, slot) => total + Number(slot.waiting_count), 0);
+/** Quantas pessoas esperam vaga hoje: com o próprio barbeiro ou, para o chefe, com todos. */
+async function countWaiting(role, id) {
+  const queues = await getQueues(role === 'admin' ? await getBarbers() : [{ id }], todayISO());
+  return queues
+    .flatMap(({ slots }) => slots)
+    .reduce((total, slot) => total + Number(slot.waiting_count), 0);
 }
 
 export default function AppShell() {
@@ -43,11 +47,12 @@ export default function AppShell() {
   const loadUnread = useCallback(() => getUnreadCount(), [pathname]);
   const unread = useAsync(loadUnread);
 
-  const barberId = user?.role === 'barber' ? user.id : null;
+  // O número só aparece no menu do computador.
+  const counts = useWide() && user && user.role !== 'client';
   const loadWaiting = useCallback(
-    () => (barberId ? countWaiting(barberId) : 0),
+    () => (counts ? countWaiting(user.role, user.id) : 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [barberId, pathname],
+    [counts, user?.role, user?.id, pathname],
   );
   const waiting = useAsync(loadWaiting);
 
@@ -55,8 +60,8 @@ export default function AppShell() {
   if (!user) return null;
 
   const { items, action } = NAVIGATION[user.role];
-  // Agendar é um caminho só de ida: no celular a tela inteira fica para as escolhas.
-  const focused = pathname === action.to;
+  // Agendar e a ficha do barbeiro têm volta própria: no celular a tela inteira fica para elas.
+  const focused = pathname === action.to || pathname.startsWith('/team/');
 
   async function handleLogout() {
     try {

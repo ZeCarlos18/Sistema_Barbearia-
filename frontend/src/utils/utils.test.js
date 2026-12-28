@@ -17,8 +17,10 @@ import {
   buildDay,
   buildDaySlots,
   describeDay,
+  describeWeek,
   findBlock,
   firstOpenDay,
+  formatHour,
   mergeDay,
   mergeFree,
   readWorkingHours,
@@ -151,9 +153,9 @@ test('o dia junta confirmados da agenda e encerrados do painel, sem repetir', ()
     { id: 3, time: '11:00:00', status: 'completed', date: '2026-12-28T03:00:00.000Z' },
     { id: 4, time: '12:00:00', status: 'cancelled', date: '2026-12-27T03:00:00.000Z' },
   ];
-  const merged = mergeDay(schedule, { appointments: { today } }, '2026-12-27');
+  const merged = mergeDay(schedule, today, '2026-12-27');
   expect(merged.map((item) => item.id)).toEqual([1, 2]);
-  expect(mergeDay(schedule, null, '2026-12-27')).toHaveLength(1);
+  expect(mergeDay(schedule, [], '2026-12-27')).toHaveLength(1);
 });
 
 describe('o dia do barbeiro', () => {
@@ -198,4 +200,12 @@ describe('o dia do barbeiro', () => {
     expect(day.map(visitState)).toEqual(['done', 'late', 'now', 'next', 'missed']);
     expect(describeDay(day)).toBe('1 atendido, 1 a concluir, 1 agora, 1 por vir, 1 falta');
   });
+});
+
+test('dias e horas de atendimento por extenso', () => {
+  expect(describeWeek([1, 2, 3, 4, 5, 6])).toBe('de segunda a sábado');
+  expect(describeWeek([0, 1, 2, 3, 4, 5, 6])).toBe('todos os dias');
+  expect(describeWeek([2, 4, 6])).toBe('terça, quinta e sábado');
+  expect(describeWeek([5])).toBe('sexta');
+  expect(['09:00', '13:30', '19:00'].map(formatHour)).toEqual(['9h', '13h30', '19h']);
 });

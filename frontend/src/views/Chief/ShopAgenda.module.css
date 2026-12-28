@@ -1,0 +1,269 @@
+.agenda {
+  --names: 190px;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 440px) 1fr;
+  gap: 44px;
+  align-items: end;
+}
+
+.header > header {
+  margin-bottom: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Em telas menores a régua rola para o lado, com os nomes parados. */
+.scroll {
+  overflow-x: auto;
+}
+
+.board {
+  min-width: calc(var(--names) + var(--halves) * 48px);
+}
+
+.track {
+  position: relative;
+  height: 124px;
+}
+
+.track > * {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--from) * 100%);
+  width: calc(var(--size) * 100% - 3px);
+}
+
+.hours {
+  height: 38px;
+  margin-left: var(--names);
+}
+
+.hours > * {
+  width: auto;
+  color: var(--text-muted);
+  font: 600 1.5rem / 32px var(--font-display);
+}
+
+.hours > .clock {
+  padding: 0 9px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  line-height: 38px;
+  transform: translateX(-50%);
+}
+
+.hours > .clock::after {
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 1.5px);
+  height: 14px;
+  border-left: 3px solid var(--ink);
+  content: '';
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: var(--names) minmax(0, 1fr);
+  padding: 14px 0;
+  border-top: 3px dotted var(--ink);
+}
+
+.lane:last-child {
+  border-bottom: 3px dotted var(--ink);
+}
+
+.lane .name {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  background: var(--bg);
+}
+
+.name {
+  padding: 8px 16px 0 0;
+}
+
+.name h2 {
+  width: min-content;
+  max-width: 100%;
+  font: 700 2rem / 1 var(--font-display);
+  overflow-wrap: break-word;
+}
+
+.name a {
+  text-decoration: none;
+}
+
+.name a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.name p {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.ticket,
+.block,
+.free,
+.gap {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+}
+
+.track :focus-visible {
+  outline-offset: -4px;
+}
+
+.ticket {
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 6px;
+  background: var(--sheet, var(--paper));
+  font: 700 1.1875rem / 1.05 var(--font-display);
+  text-align: left;
+}
+
+.ticket > strong {
+  width: 100%;
+  padding-bottom: 10px;
+  border-bottom: 2px dotted var(--line);
+  font-size: 1.375rem;
+}
+
+.ticket > span {
+  max-height: 3.15em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.ticket small {
+  display: block;
+  font: 600 0.8125rem / 1.2 var(--font);
+}
+
+.track > li {
+  container-type: inline-size;
+}
+
+.ticket:hover > span {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.now {
+  --sheet: var(--accent);
+  --line: rgb(255 255 255 / 70%);
+  --focus: var(--paper);
+
+  color: var(--paper);
+}
+
+.done,
+.missed {
+  --sheet: var(--paper-used);
+
+  color: var(--text-muted);
+}
+
+.block {
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--line);
+  background: none;
+  color: var(--text-muted);
+  font: 600 1.0625rem / 1.05 var(--font-display);
+}
+
+button.block:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.free {
+  align-items: center;
+  justify-content: center;
+  border: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+}
+
+.free:hover,
+.free:focus-visible {
+  border: 2px dashed var(--border);
+  color: var(--text);
+}
+
+.gap {
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  font: 700 1.0625rem / 1 var(--font-display);
+  text-decoration: none;
+}
+
+.gap:hover {
+  background: var(--paper);
+}
+
+.queue {
+  display: grid;
+  grid-template-columns: var(--names) minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.queue ol {
+  display: flex;
+  gap: 14px;
+  margin-right: 24px;
+}
+
+.queue li {
+  flex: 0 1 284px;
+  min-width: 0;
+}
+
+.queue .name h2 {
+  width: auto;
+  max-width: 9ch;
+}
+
+/* Meia hora numa tela menor: a hora e o nome encolhem para caber. */
+@container (max-width: 51px) {
+  .ticket {
+    padding-inline: 4px;
+    font-size: 1.0625rem;
+  }
+
+  .ticket > strong {
+    font-size: 1.125rem;
+  }
+
+  .block,
+  .gap {
+    font-size: 0.875rem;
+  }
+}
+

@@ -27,10 +27,37 @@
   text-underline-offset: 3px;
 }
 
+.withMedia {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+
+.withMedia > div {
+  min-width: 0;
+}
+
+.withMedia h1 {
+  overflow-wrap: anywhere;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-12);
+}
+
+@media (max-width: 767px) {
+  .inner h1 {
+    font-size: 2.875rem;
+  }
+
+  .inner .actions {
+    display: grid;
+    flex: 1 1 100%;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+  }
 }
 
 @media (max-width: 1023px) {

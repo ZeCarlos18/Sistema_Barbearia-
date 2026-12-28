@@ -82,13 +82,11 @@ export function buildDaySlots({ day, response, hours }) {
 
 /**
  * Agendamentos do dia, sem os cancelados e em ordem. A rota da agenda só devolve os
- * confirmados; os já encerrados de hoje vêm do painel do barbeiro.
+ * confirmados; os já encerrados chegam por outra rota, em `others`.
  */
-export function mergeDay(schedule, dashboard, day) {
+export function mergeDay(schedule, others, day) {
   const known = new Set(schedule.map((item) => item.id));
-  const finished = (dashboard?.appointments.today || []).filter(
-    (item) => !known.has(item.id) && toDay(item.date) === day,
-  );
+  const finished = others.filter((item) => !known.has(item.id) && toDay(item.date) === day);
   return [...schedule, ...finished]
     .filter((item) => item.status !== 'cancelled')
     .sort((a, b) => a.time.localeCompare(b.time));
@@ -158,6 +156,23 @@ export function mergeFree(items) {
   });
   return merged;
 }
+
+const WEEK = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+/** [1, 2, 3, 4, 5, 6] vira "de segunda a sábado"; dias soltos viram uma lista. */
+export function describeWeek(days) {
+  if (days.length === 7) return 'todos os dias';
+  const names = days.map((day) => WEEK[day]);
+  const straight = days.every((day, index) => index === 0 || day === days[index - 1] + 1);
+  if (straight && days.length > 2) return `de ${names[0]} a ${names[names.length - 1]}`;
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}` : names.join('');
+}
+
+/** "09:00" vira "9h"; "09:30" vira "9h30". */
+export const formatHour = (time) => time.replace(/^0/, '').replace(':', 'h').replace(/h00$/, 'h');
+
+/** O primeiro intervalo livre do dia e o que vem depois dele. */
+export const firstGap = (items) => mergeFree(items).find(({ kind }) => kind === 'free');
 
 /** "3 atendidos, 1 agora, 1 por vir" */
 export function describeDay(appointments) {

@@ -3,10 +3,10 @@ import { FiAlertCircle, FiCheck } from 'react-icons/fi';
 import { PASSWORD_RULES } from '../../utils/passwordPolicy';
 import styles from './Field.module.css';
 
-function FieldShell({ id, label, hint, error, children }) {
+function FieldShell({ id, label, hint, error, hideLabel = false, children }) {
   return (
     <div className={styles.field}>
-      <label className={styles.label} htmlFor={id}>
+      <label className={hideLabel ? 'visually-hidden' : styles.label} htmlFor={id}>
         {label}
       </label>
       {children}
@@ -45,13 +45,13 @@ export function TextField({ label, hint, error, ...props }) {
   );
 }
 
-export function SelectField({ label, hint, error, children, ...props }) {
+export function SelectField({ label, hint, error, boxed = false, children, ...props }) {
   const id = useId();
   return (
-    <FieldShell id={id} label={label} hint={hint} error={error}>
+    <FieldShell id={id} label={label} hint={hint} error={error} hideLabel={boxed}>
       <select
         id={id}
-        className={styles.input}
+        className={boxed ? `${styles.input} ${styles.boxed}` : styles.input}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy(id, { hint, error })}
         {...props}
