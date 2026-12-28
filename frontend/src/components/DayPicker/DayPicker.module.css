@@ -1,3 +1,7 @@
+.picker {
+  container-type: inline-size;
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -6,6 +10,28 @@
 .header strong {
   flex: 1;
   font: 800 var(--text-28) / 1 var(--font-display);
+  white-space: nowrap;
+}
+
+/* Sem espaço para o mês inteiro, o ano fica só para o leitor de tela. */
+@container (max-width: 257px) {
+  .year {
+    display: inline-block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container (max-width: 349px) {
+  .header:has(.toggle) .year {
+    display: inline-block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .toggle {

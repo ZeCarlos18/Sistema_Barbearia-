@@ -113,7 +113,9 @@
   .count {
     display: none;
   }
+}
 
+@media (min-width: 1200px) {
   .money strong {
     font-size: 6.25rem;
   }

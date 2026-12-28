@@ -69,7 +69,7 @@ describe('formatos', () => {
     expect(formatPhone('11988888888')).toBe('(11) 98888-8888');
     expect(formatPhone('1133334444')).toBe('(11) 3333-4444');
     expect(isValidPhone('(11) 9888')).toBe(false);
-    expect(formatDuration(90)).toBe('1 h 30 min');
+    expect(formatDuration(90)).toBe('1\u00a0h\u00a030\u00a0min');
     expect(initials('Ana Maria Souza')).toBe('AS');
     expect(initials('')).toBe('?');
   });

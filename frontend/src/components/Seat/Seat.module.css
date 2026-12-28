@@ -76,7 +76,7 @@
 
   .free .line {
     display: flex;
-  flex-wrap: wrap;
+    flex-wrap: wrap;
     gap: var(--space-8);
     align-items: baseline;
     justify-content: space-between;

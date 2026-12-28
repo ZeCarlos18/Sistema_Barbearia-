@@ -41,13 +41,17 @@ export default function DayPicker({
 
   const days = expanded ? monthDays(cursor) : weekDays(cursor);
   const move = (step) => setCursor(expanded ? addMonths(cursor, step) : addDays(cursor, step * 7));
+  const [month, year] = formatMonth(expanded ? cursor : days[3]).split(' de ');
   const period = expanded ? 'mês' : 'semana';
   const previousDisabled = Boolean(min) && addDays(days[0], -1) < min;
 
   return (
     <div className={styles.picker}>
       <div className={styles.header}>
-        <strong aria-live="polite">{formatMonth(expanded ? cursor : days[3])}</strong>
+        <strong aria-live="polite">
+          {month}
+          <span className={styles.year}> de {year}</span>
+        </strong>
         {!alwaysMonth && (
           <button type="button" className={styles.toggle} onClick={() => setOpened(!opened)}>
             {opened ? 'Ver semana' : 'Ver mês'}

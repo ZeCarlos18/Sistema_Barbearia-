@@ -6,15 +6,15 @@ import Button from '../ui/Button';
 import styles from './Seat.module.css';
 
 export const untilOf = ({ time, service_duration: duration }) =>
-  `até ${formatTime(endTime(time, duration || 30))}`;
+  `até\u00a0${formatTime(endTime(time, duration || 30))}`;
 
 export const priceOf = (appointment) =>
   `${appointment.service_name}, ${formatPrice(appointment.price)}`;
 
 function describeNext({ next, end }, short, who) {
-  if (next?.kind !== 'visit' || (short && who)) return `até ${formatTime(end)}`;
+  if (next?.kind !== 'visit' || (short && who)) return `até\u00a0${formatTime(end)}`;
   const name = next.appointment.user_name;
-  return `até ${short ? firstName(name) : name}, às ${formatTime(next.time)}`;
+  return `até ${short ? firstName(name) : name}, às\u00a0${formatTime(next.time)}`;
 }
 
 /** Um atendimento numa linha só, para o celular. O toque abre os detalhes. */

@@ -32,6 +32,16 @@
   font: 700 1.375rem / 1 var(--font-display);
 }
 
+@media (max-width: 359px) {
+  .days > div:first-of-type {
+    gap: 4px;
+  }
+
+  .days button {
+    font-size: 1.1875rem;
+  }
+}
+
 .days button:hover {
   background: var(--surface-2);
 }
@@ -205,11 +215,15 @@
   }
 
   .who h3 {
-    width: min-content;
     max-width: 100%;
     font-size: clamp(2.5rem, 24cqi, 4rem);
     font-weight: 800;
     line-height: 1;
+  }
+
+  /* O nome digitado sai uma palavra por linha, como na ficha do barbeiro. */
+  .who .typed {
+    width: min-content;
   }
 
   .who p {

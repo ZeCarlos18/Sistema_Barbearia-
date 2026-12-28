@@ -42,12 +42,13 @@ function validate(form) {
 /** O barbeiro como vai aparecer para os clientes; `photo` é a foto ou o botão de escolher. */
 function Preview({ form, photo, title }) {
   const { availableDays: days, startTime, endTime } = form;
+  const name = form.name.trim();
   return (
     <div className={styles.preview}>
       {title && <h2>{title}</h2>}
       {photo}
       <div className={styles.who}>
-        <h3>{form.name.trim() || 'Nome do barbeiro'}</h3>
+        <h3 className={name ? styles.typed : undefined}>{name || 'Nome do barbeiro'}</h3>
         <p>
           {days.length > 0 && <span>Atende {describeWeek(days)}</span>}
           {startTime && endTime && (

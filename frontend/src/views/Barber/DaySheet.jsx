@@ -7,9 +7,9 @@ import styles from './DaySheet.module.css';
 const ROW_MINUTES = 300;
 
 const NOTES = {
-  done: (end) => `terminou ${end}`,
-  now: (end) => `até ${end}`,
-  next: (end) => `até ${end}`,
+  done: (end) => `terminou\u00a0${end}`,
+  now: (end) => `até\u00a0${end}`,
+  next: (end) => `até\u00a0${end}`,
   late: () => 'falta concluir',
   missed: () => 'não compareceu',
 };

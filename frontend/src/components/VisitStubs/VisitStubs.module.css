@@ -52,8 +52,8 @@
 
 @media (min-width: 1024px) {
   .stubs:not(.small) span {
-    width: 58px;
-    height: 96px;
+    width: 44px;
+    height: 76px;
   }
 
   .small span {
@@ -89,5 +89,12 @@
   .legend .now::before {
     border-color: var(--accent);
     background: var(--accent);
+  }
+}
+
+@media (min-width: 1200px) {
+  .stubs:not(.small) span {
+    width: 58px;
+    height: 96px;
   }
 }

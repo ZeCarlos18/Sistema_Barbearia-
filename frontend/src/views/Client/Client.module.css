@@ -125,6 +125,15 @@
   gap: 20px;
 }
 
+@media (min-width: 768px) and (max-width: 1023px) {
+  .pair,
+  .stack,
+  .history {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    align-items: start;
+  }
+}
+
 @media (min-width: 1024px) {
   .home {
     --title: 6.25rem;

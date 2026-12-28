@@ -9,11 +9,12 @@ export function formatPrice(value) {
   return formatMoney(value).replace(/,00$/, '');
 }
 
+/** Com espaços que não quebram: o número e a unidade ficam sempre na mesma linha. */
 export function formatDuration(minutes) {
   const total = Number(minutes) || 0;
-  if (total < 60) return `${total} min`;
+  if (total < 60) return `${total}\u00a0min`;
   const rest = total % 60;
-  return rest ? `${Math.floor(total / 60)} h ${rest} min` : `${total / 60} h`;
+  return rest ? `${Math.floor(total / 60)}\u00a0h\u00a0${rest}\u00a0min` : `${total / 60}\u00a0h`;
 }
 
 export function onlyDigits(value) {

@@ -138,7 +138,7 @@
 .ticket {
   flex-direction: column;
   justify-content: space-between;
-  padding: 8px 6px;
+  padding: 8px 5px;
   background: var(--sheet, var(--paper));
   font: 700 1.1875rem / 1.05 var(--font-display);
   text-align: left;

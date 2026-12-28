@@ -99,6 +99,13 @@
   align-items: center;
   min-height: 36px;
   font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 359px) {
+  .phone svg {
+    display: none;
+  }
 }
 
 .move {
@@ -155,12 +162,12 @@
   .times {
     display: flex;
     flex-wrap: wrap;
-    padding-right: 300px;
+    padding-right: 240px;
   }
 
   .sort {
     justify-self: end;
-    width: 270px;
+    width: 220px;
     margin-top: -92px;
   }
 
@@ -207,5 +214,15 @@
 
   .saveBar p {
     margin-right: auto;
+  }
+}
+
+@media (min-width: 1200px) {
+  .times {
+    padding-right: 300px;
+  }
+
+  .sort {
+    width: 270px;
   }
 }

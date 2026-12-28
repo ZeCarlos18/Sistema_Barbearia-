@@ -94,3 +94,26 @@
     max-height: 100dvh;
   }
 }
+
+/* Celular deitado: a janela inteira rola, porque título e ações fixos não deixariam ver o meio. */
+@media (max-height: 520px) {
+  .dialog {
+    overflow-y: auto;
+  }
+
+  .panel,
+  .side .panel {
+    max-height: none;
+  }
+
+  .header {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--surface);
+  }
+
+  .body {
+    overflow: visible;
+  }
+}

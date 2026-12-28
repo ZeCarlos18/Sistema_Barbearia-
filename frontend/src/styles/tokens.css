@@ -1,3 +1,11 @@
+/* Reserva dos títulos: uma fonte do aparelho, estreitada para ocupar quase o mesmo espaço. */
+@font-face {
+  font-family: 'Barber Condensed';
+  font-weight: 100 900;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Roboto Bold'), local('Roboto'), local('Arial');
+  size-adjust: 64%;
+}
+
 :root {
   /* Papel, tinta e carimbo: as cores do bilhete. */
   --ink: #10243b;
@@ -27,7 +35,7 @@
   --focus: var(--accent);
 
   --font: 'Sofia Sans Variable', system-ui, sans-serif;
-  --font-display: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
+  --font-display: 'Sofia Sans Extra Condensed Variable', 'Barber Condensed', sans-serif;
   --text-12: 0.75rem;
   --text-14: 0.875rem;
   --text-16: 1rem;
@@ -58,6 +66,13 @@
   --nav-height: 72px;
   --content: 1440px;
   --gutter: 18px;
+}
+
+/* Celular deitado: a barra de baixo encolhe para sobrar altura. */
+@media (max-height: 520px) {
+  :root {
+    --nav-height: 56px;
+  }
 }
 
 @media (min-width: 768px) {

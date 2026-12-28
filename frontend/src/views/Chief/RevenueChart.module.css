@@ -51,11 +51,11 @@
 }
 
 .label {
-  display: block;
+  display: flex;
+  justify-content: center;
   margin-top: 8px;
   color: var(--text-muted);
   font-size: 0.8125rem;
-  text-align: center;
   white-space: nowrap;
 }
 

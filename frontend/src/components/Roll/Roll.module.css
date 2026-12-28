@@ -104,3 +104,11 @@
   margin-right: 5px;
   vertical-align: -1px;
 }
+
+/* Com a página centralizada, a tira acompanha a largura do conteúdo. */
+@media (min-width: 1441px) {
+  .bleed {
+    margin-right: 0;
+    margin-left: 0;
+  }
+}

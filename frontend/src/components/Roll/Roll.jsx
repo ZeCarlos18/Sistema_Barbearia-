@@ -50,7 +50,7 @@ export default function Roll({ items, bookingAt, onOpen, note, bleed = false }) 
               <Link className={styles.free} to={bookingAt(item)}>
                 {time}
                 <span>
-                  <strong>Livre até {formatTime(item.end)}</strong>
+                  <strong>Livre até{'\u00a0'}{formatTime(item.end)}</strong>
                   <span>Encaixar cliente</span>
                 </span>
               </Link>
@@ -61,7 +61,7 @@ export default function Roll({ items, bookingAt, onOpen, note, bleed = false }) 
           return (
             <li key={item.time} className={styles.block}>
               {time}
-              <span>Bloqueado até {formatTime(item.end)}</span>
+              <span>Bloqueado até{'\u00a0'}{formatTime(item.end)}</span>
             </li>
           );
         }
