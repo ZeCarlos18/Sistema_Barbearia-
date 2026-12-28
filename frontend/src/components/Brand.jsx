@@ -1,11 +1,15 @@
 import styles from './Brand.module.css';
 
-export default function Brand({ large = false }) {
+export default function Brand() {
   return (
-    <span className={large ? `${styles.brand} ${styles.large}` : styles.brand}>
-      <svg viewBox="4 6 32 28" aria-hidden="true">
-        <path className={styles.ticket} d="M4 6h32v9a5 5 0 0 0 0 10v9H4v-9a5 5 0 0 0 0-10z" />
-        <path className={styles.stripes} d="M12 30 22 10M20 30 30 10" />
+    <span className={styles.brand}>
+      <svg viewBox="16 6 68 88" aria-hidden="true">
+        <path
+          className={styles.ticket}
+          d="M16 6H64a20 20 0 0 1 20 20V39a11 11 0 0 0 0 22V74a20 20 0 0 1-20 20H16V58a8 8 0 0 0 0-16Z"
+        />
+        <path className={styles.next} d="M42 20H67L60 42H35Z" />
+        <path className={styles.now} d="M42 58H67L60 80H35Z" />
       </svg>
       Barber Pro
     </span>

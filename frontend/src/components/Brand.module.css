@@ -1,6 +1,6 @@
 .brand {
   display: inline-flex;
-  gap: var(--space-12);
+  gap: var(--space-8);
   align-items: center;
   font: 800 var(--text-28) / 1 var(--font-display);
   white-space: nowrap;
@@ -14,22 +14,17 @@
 
 .brand svg {
   flex: none;
-  width: 32px;
+  width: 0.8em;
 }
 
 .ticket {
   fill: var(--ink);
 }
 
-.stripes {
-  stroke: var(--accent);
-  stroke-width: 5;
+.next {
+  fill: var(--paper);
 }
 
-.large {
-  font-size: var(--text-32);
-}
-
-.large svg {
-  width: 40px;
+.now {
+  fill: var(--accent);
 }
