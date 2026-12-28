@@ -52,7 +52,9 @@ export default function ResetPassword() {
         {link.error && (
           <>
             <Notice tone="danger">{link.error.message}</Notice>
-            <Button to="/recover">Pedir um link novo</Button>
+            <Button full to="/recover">
+              Pedir um link novo
+            </Button>
           </>
         )}
         {link.data && (

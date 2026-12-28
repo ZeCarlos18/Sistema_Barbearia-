@@ -17,6 +17,11 @@
   background: rgb(16 36 59 / 72%);
 }
 
+/* Uma janela sobre a outra não escurece a página duas vezes. */
+.dialog:has(dialog[open])::backdrop {
+  background: none;
+}
+
 .panel {
   display: flex;
   flex-direction: column;

@@ -1,9 +1,11 @@
 import { addDays, isPast, parseDay, toDay, toTime, todayISO } from './dateUtils';
+import { plural } from './format';
 
 const OPENING = '09:00';
 const CLOSING = '19:00';
+const SLOT_MINUTES = 30;
 
-const toMinutes = (time) => {
+export const toMinutes = (time) => {
   const [hours, minutes] = time.split(':').map(Number);
   return hours * 60 + minutes;
 };
@@ -19,7 +21,7 @@ export function endTime(time, duration) {
 /** Horários de 30 em 30 minutos, das 9h às 19h, como a API gera. */
 export function daySlots(start = OPENING, end = CLOSING) {
   const slots = [];
-  for (let minute = toMinutes(start); minute < toMinutes(end); minute += 30) {
+  for (let minute = toMinutes(start); minute < toMinutes(end); minute += SLOT_MINUTES) {
     slots.push(toLabel(minute));
   }
   return slots;
@@ -100,4 +102,75 @@ export function findBlock(blocks, day, time) {
     if (!block.start_time || !block.end_time) return true;
     return toTime(block.start_time) <= time && time <= toTime(block.end_time);
   });
+}
+
+export const isOpen = ({ status }) => status === 'pending' || status === 'confirmed';
+
+const lengthOf = (appointment) => Number(appointment.service_duration) || SLOT_MINUTES;
+
+/**
+ * Em que pé está o atendimento: done, missed, now (na cadeira), late (já devia ter
+ * terminado e ninguém concluiu) ou next.
+ */
+export function visitState(appointment) {
+  if (appointment.status === 'completed') return 'done';
+  if (!isOpen(appointment)) return 'missed';
+  if (!isPast(appointment.date, appointment.time)) return 'next';
+  return isPast(appointment.date, endTime(appointment.time, lengthOf(appointment))) ? 'late' : 'now';
+}
+
+/**
+ * O dia em ordem, um item por atendimento, bloqueio ou meia hora vaga. `kind` é visit, block,
+ * free ou past. A meia hora em que um atendimento ainda está acontecendo não aparece.
+ */
+export function buildDay({ date, hours, blocks, appointments }) {
+  const visits = appointments.map((appointment) => ({
+    kind: 'visit',
+    time: toTime(appointment.time),
+    end: endTime(appointment.time, lengthOf(appointment)),
+    appointment,
+  }));
+  const slots = isWorkingDay(hours, date) ? daySlots(hours.start, hours.end) : [];
+  const items = [];
+
+  slots.forEach((time) => {
+    if (visits.some((visit) => visit.time <= time && time < visit.end)) return;
+    const end = endTime(time, SLOT_MINUTES);
+    const block = findBlock(blocks, date, time);
+    const last = items[items.length - 1];
+    if (block && last?.block === block && last.end === time) last.end = end;
+    else if (block) items.push({ kind: 'block', time, end, block });
+    else items.push({ kind: isPast(date, time) ? 'past' : 'free', time, end });
+  });
+  return [...items, ...visits].sort((a, b) => a.time.localeCompare(b.time));
+}
+
+/** Junta as meias horas livres seguidas num intervalo só e diz o que vem depois dele. */
+export function mergeFree(items) {
+  const merged = [];
+  items.forEach((item) => {
+    const last = merged[merged.length - 1];
+    if (item.kind === 'free' && last?.kind === 'free' && last.end === item.time) last.end = item.end;
+    else {
+      if (last?.kind === 'free') last.next = item;
+      merged.push({ ...item });
+    }
+  });
+  return merged;
+}
+
+/** "3 atendidos, 1 agora, 1 por vir" */
+export function describeDay(appointments) {
+  const count = (state) => appointments.filter((item) => visitState(item) === state).length;
+  const parts = [
+    [count('done'), (n) => plural(n, 'atendido', 'atendidos')],
+    [count('late'), (n) => `${n} a concluir`],
+    [count('now'), (n) => `${n} agora`],
+    [count('next'), (n) => `${n} por vir`],
+    [count('missed'), (n) => plural(n, 'falta', 'faltas')],
+  ];
+  return parts
+    .filter(([n]) => n > 0)
+    .map(([n, text]) => text(n))
+    .join(', ');
 }

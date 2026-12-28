@@ -62,7 +62,11 @@ export default function Login() {
         />
         <div className={styles.formRow}>
           <CheckboxField
-            label="Manter conectado neste aparelho"
+            label={
+              <>
+                Manter conectado<span className={styles.extra}> neste aparelho</span>
+              </>
+            }
             checked={remember}
             onChange={(event) => setRemember(event.target.checked)}
           />

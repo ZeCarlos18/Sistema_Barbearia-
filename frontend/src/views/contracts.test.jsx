@@ -202,9 +202,9 @@ test('C-06 reabrir remove o bloqueio que cobre o horário', async () => {
     'DELETE /api/unavailabilities/9': { id: 9 },
   });
   const user = open(`/agenda?date=${day}`);
-  await user.click(await screen.findByRole('button', { name: /12:30, bloqueado/ }));
-  expect(screen.getByText(/das 12:00 às 13:00/)).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Remover bloqueio' }));
+  await user.click(await screen.findByRole('button', { name: /12:00, bloqueado até 13:30/ }));
+  expect(screen.getByText(/das 12:00 às 13:30/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Reabrir horário' }));
   await waitFor(() => expect(find(calls, 'DELETE', '/api/unavailabilities/9')).toHaveLength(1));
 });
 
@@ -251,18 +251,29 @@ test('C-10 trocar o e-mail envia a senha atual e avisa do link', async () => {
   });
 });
 
-test('C-11 previsto e faturado vêm do servidor', async () => {
-  signIn({ role: 'barber', id: 2 });
-  mockApi({
-    'GET /api/barber/2/dashboard': {
-      appointments: { statistics: { forecastToday: 180, billedToday: 90, remainingToday: 2 } },
-    },
+describe('C-11 previsto e faturado vêm do servidor', () => {
+  const today = (statistics) => ({
+    'GET /api/barber/2/dashboard': { appointments: { statistics } },
     'GET /api/appointments/schedule/2/date/*': { appointments: [] },
   });
-  open('/today');
-  expect((await screen.findByText('Previsto')).nextSibling).toHaveTextContent('180,00');
-  expect(screen.getByText('Faturado').nextSibling).toHaveTextContent('90,00');
-  expect(screen.queryByText(/lucro/i)).not.toBeInTheDocument();
+
+  beforeEach(() => signIn({ role: 'barber', id: 2 }));
+
+  test('com o faturado, mostra os dois', async () => {
+    mockApi(today({ forecastToday: 180, billedToday: 90, remainingToday: 2 }));
+    open('/today');
+    const section = (await screen.findByRole('heading', { name: 'Seu faturado hoje' })).closest('section');
+    expect(section).toHaveTextContent(/R\$\s90.*de R\$\s180 previstos/);
+    expect(screen.queryByText(/lucro/i)).not.toBeInTheDocument();
+  });
+
+  test('sem ele, o valor aparece como previsto', async () => {
+    mockApi(today({ dailyProfit: 180 }));
+    open('/today');
+    const section = (await screen.findByRole('heading', { name: 'Seu previsto hoje' })).closest('section');
+    expect(section).toHaveTextContent(/R\$\s180/);
+    expect(screen.queryByText(/faturado/i)).not.toBeInTheDocument();
+  });
 });
 
 test('C-12 resumo do chefe com valores por barbeiro', async () => {

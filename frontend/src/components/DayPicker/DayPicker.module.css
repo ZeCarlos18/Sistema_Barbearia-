@@ -79,5 +79,5 @@
 }
 
 .day:disabled {
-  color: #7690a5;
+  color: var(--text-disabled);
 }

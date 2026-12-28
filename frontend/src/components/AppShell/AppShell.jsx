@@ -4,6 +4,8 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import useAsync from '../../hooks/useAsync';
 import { logout } from '../../services/authService';
 import { getUnreadCount } from '../../services/notificationService';
+import { getWaitlistSlots } from '../../services/waitlistService';
+import { todayISO } from '../../utils/dateUtils';
 import { firstName } from '../../utils/format';
 import { getStoredUser } from '../../utils/session';
 import Brand from '../Brand';
@@ -23,6 +25,12 @@ function BellButton({ unread, onClick }) {
   );
 }
 
+/** Quantas pessoas esperam vaga hoje com este barbeiro. */
+async function countWaiting(barberId) {
+  const slots = await getWaitlistSlots(barberId, todayISO());
+  return slots.reduce((total, slot) => total + Number(slot.waiting_count), 0);
+}
+
 export default function AppShell() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -34,6 +42,14 @@ export default function AppShell() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const loadUnread = useCallback(() => getUnreadCount(), [pathname]);
   const unread = useAsync(loadUnread);
+
+  const barberId = user?.role === 'barber' ? user.id : null;
+  const loadWaiting = useCallback(
+    () => (barberId ? countWaiting(barberId) : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [barberId, pathname],
+  );
+  const waiting = useAsync(loadWaiting);
 
   // A sessão terminou: App leva ao login.
   if (!user) return null;
@@ -66,6 +82,12 @@ export default function AppShell() {
           {items.map(({ to, label, wideOnly }) => (
             <NavLink key={to} className={wideOnly ? `${styles.tab} ${styles.wideOnly}` : styles.tab} to={to}>
               {label}
+              {to === '/waitlist' && waiting.data > 0 && (
+                <span className={styles.badge}>
+                  {waiting.data}
+                  <span className="visually-hidden"> esperando hoje</span>
+                </span>
+              )}
             </NavLink>
           ))}
           <NavLink className={styles.action} to={action.to}>

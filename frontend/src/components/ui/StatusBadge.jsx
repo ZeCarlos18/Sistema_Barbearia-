@@ -7,6 +7,7 @@ const STATUS = {
   confirmed: { label: 'Confirmado', look: 'plain' },
   completed: { label: 'Concluído', look: 'done' },
   cancelled: { label: 'Cancelado', look: 'cancelled' },
+  now: { label: 'Atendendo', look: 'now' },
   no_show: { label: 'Não compareceu', look: 'muted' },
 };
 

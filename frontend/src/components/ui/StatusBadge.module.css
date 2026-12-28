@@ -31,3 +31,9 @@
 .cancelled {
   text-decoration: line-through;
 }
+
+.now {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+}

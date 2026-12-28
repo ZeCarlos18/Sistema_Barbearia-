@@ -1,42 +1,29 @@
 import { useCallback, useState } from 'react';
-import { FiPhone } from 'react-icons/fi';
+import { FiPlus } from 'react-icons/fi';
 import { useSearchParams } from 'react-router-dom';
-import AppointmentActions from '../../components/AppointmentActions/AppointmentActions';
+import AppointmentDialog from '../../components/AppointmentDialog';
 import BarberSelect from '../../components/BarberSelect';
 import DayPicker from '../../components/DayPicker/DayPicker';
 import PageHeader from '../../components/PageHeader';
 import Button from '../../components/ui/Button';
 import Modal, { ConfirmDialog } from '../../components/ui/Modal';
+import Notice from '../../components/ui/Notice';
 import { AsyncView, EmptyState } from '../../components/ui/States';
-import StatusBadge from '../../components/ui/StatusBadge';
 import { useToast } from '../../components/ui/toastContext';
 import { FEATURES, isEnabled } from '../../config/features';
 import useAsync from '../../hooks/useAsync';
+import useNow from '../../hooks/useNow';
+import useSubmit from '../../hooks/useSubmit';
+import useWide from '../../hooks/useWide';
 import { getBarberSchedule } from '../../services/appointmentService';
-import { getBarberDashboard } from '../../services/barberService';
 import { createBlock, getBlocks, getWorkingHours, removeBlock } from '../../services/availabilityService';
-import { formatLongDay, isPast, todayISO, toDay, toTime } from '../../utils/dateUtils';
-import { formatDuration, formatMoney, formatPhone } from '../../utils/format';
-import { daySlots, findBlock, isWorkingDay, mergeDay } from '../../utils/schedule';
+import { getBarberDashboard } from '../../services/barberService';
+import { formatDayTitle, formatLongDay, formatTime, isPast, toDay, todayISO } from '../../utils/dateUtils';
+import { buildDay, endTime, isOpen, mergeDay } from '../../utils/schedule';
 import { getStoredUser } from '../../utils/session';
 import BlockDayDialog from './BlockDayDialog';
-import Timeline from './Timeline';
-import styles from './Barber.module.css';
-
-/** Junta expediente, bloqueios e agendamentos numa linha por meia hora. */
-function buildRows({ date, hours, blocks, appointments }) {
-  const working = isWorkingDay(hours, date);
-  const slots = working ? daySlots(hours.start, hours.end) : [];
-  // Um agendamento fora da grade (expediente que mudou) continua visível.
-  const times = [...new Set([...slots, ...appointments.map((item) => toTime(item.time))])].sort();
-
-  return times.map((time) => ({
-    time,
-    appointments: appointments.filter((item) => toTime(item.time) === time),
-    block: findBlock(blocks, date, time),
-    past: isPast(date, time),
-  }));
-}
+import DaySheet from './DaySheet';
+import styles from './Agenda.module.css';
 
 function blockDetails(block) {
   const oneDay = toDay(block.start_date) === toDay(block.end_date);
@@ -44,154 +31,119 @@ function blockDetails(block) {
     ? formatLongDay(block.start_date)
     : `${formatLongDay(block.start_date)} até ${formatLongDay(block.end_date).toLowerCase()}`;
   if (!block.start_time) return `${days}, o dia todo`;
-  const [start, end] = [toTime(block.start_time), toTime(block.end_time)];
-  return start === end ? `${days}, às ${start}` : `${days}, das ${start} às ${end}`;
+  // A API bloqueia também a meia hora que começa na hora final.
+  const end = formatTime(endTime(block.end_time, 30));
+  return `${days}, das ${formatTime(block.start_time)} às ${end}`;
 }
 
-function DayAgenda({ barberId, date }) {
+function SlotDialog({ barberId, date, time, next, onDone, onClose }) {
+  const { submit, pending, error } = useSubmit(async () => {
+    await createBlock({
+      barberId,
+      startDate: date,
+      endDate: date,
+      startTime: time,
+      endTime: time,
+      reason: 'Horário bloqueado',
+      action: 'maintenance_warning',
+    });
+    onDone();
+  });
+
+  return (
+    <Modal
+      title={`${formatTime(time)} está livre`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button
+            full
+            icon={FiPlus}
+            to={`/bookings/new?barber=${barberId}&date=${date}&time=${time}`}
+          >
+            Agendar cliente
+          </Button>
+          <Button full variant="secondary" pending={pending} onClick={submit}>
+            Bloquear horário
+          </Button>
+        </>
+      }
+    >
+      <p>
+        {formatLongDay(date)}.{' '}
+        {next ? `O próximo cliente é às ${formatTime(next.time)}.` : 'Não há mais clientes depois.'}
+      </p>
+      {error && <Notice tone="danger">{error}</Notice>}
+    </Modal>
+  );
+}
+
+/** As janelas que abrem ao tocar num item do dia. */
+function SelectedDialog({ selected, barberId, date, items, onFinish, onClose }) {
+  if (selected.appointment) {
+    return (
+      <AppointmentDialog
+        appointment={selected.appointment}
+        onChange={() => onFinish()}
+        onClose={onClose}
+      />
+    );
+  }
+  if (selected.block) {
+    return (
+      <ConfirmDialog
+        title="Reabrir horário?"
+        confirmLabel="Reabrir horário"
+        onClose={onClose}
+        onConfirm={async () => {
+          await removeBlock(selected.block.id);
+          onFinish('Horário reaberto.');
+        }}
+      >
+        <p>
+          Remove o bloqueio inteiro: {blockDetails(selected.block)}. Agendamentos que ele cancelou não
+          voltam.
+        </p>
+      </ConfirmDialog>
+    );
+  }
+  return (
+    <SlotDialog
+      barberId={barberId}
+      date={date}
+      time={selected.time}
+      next={items.find((item) => item.kind === 'visit' && item.time > selected.time)}
+      onDone={() => onFinish(`Horário das ${formatTime(selected.time)} bloqueado.`)}
+      onClose={onClose}
+    />
+  );
+}
+
+export default function Agenda() {
+  const user = getStoredUser();
   const toast = useToast();
+  const wide = useWide();
+  const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState(null);
   const [blockingDay, setBlockingDay] = useState(false);
+  const isChief = user.role === 'admin';
+  const date = params.get('date') || todayISO();
+  const barberId = isChief ? params.get('barber') || '' : user.id;
 
   const load = useCallback(async () => {
+    if (!barberId) return null;
     const [schedule, dashboard, blocks, hours] = await Promise.all([
       getBarberSchedule(barberId, date),
       date === todayISO() ? getBarberDashboard(barberId) : null,
       getBlocks(barberId),
       getWorkingHours(barberId),
     ]);
-    const appointments = mergeDay(schedule, dashboard, date);
-    return { appointments, rows: buildRows({ date, hours, blocks, appointments }) };
+    return { hours, blocks, appointments: mergeDay(schedule, dashboard, date) };
   }, [barberId, date]);
   const state = useAsync(load);
+  useNow();
 
-  function finish(message) {
-    setSelected(null);
-    setBlockingDay(false);
-    if (message) toast(message);
-    state.reload();
-  }
-
-  return (
-    <section>
-      <AsyncView state={state} rows={6}>
-        {({ rows, appointments }) => {
-          const canBlock = rows.some((row) => !row.block && !row.past);
-          return (
-            <>
-              <div className={styles.dayHeader}>
-                <h2>{formatLongDay(date)}</h2>
-                {canBlock && (
-                  <Button variant="secondary" onClick={() => setBlockingDay(true)}>
-                    Bloquear o dia
-                  </Button>
-                )}
-              </div>
-              {rows.length === 0 ? (
-                <EmptyState title="Sem expediente neste dia">
-                  O cadastro deste barbeiro não tem atendimento neste dia da semana.
-                </EmptyState>
-              ) : (
-                <Timeline rows={rows} onSelect={setSelected} />
-              )}
-              {blockingDay && (
-                <BlockDayDialog
-                  barberId={barberId}
-                  date={date}
-                  appointments={appointments.filter((item) => ['pending', 'confirmed'].includes(item.status))}
-                  onDone={() => finish('Dia bloqueado.')}
-                  onClose={() => setBlockingDay(false)}
-                />
-              )}
-            </>
-          );
-        }}
-      </AsyncView>
-
-      {selected?.appointment && (
-        <Modal title={selected.appointment.user_name} onClose={() => setSelected(null)}>
-          <StatusBadge status={selected.appointment.status} />
-          <p>
-            {formatLongDay(date)}, às {selected.time}
-            <br />
-            {selected.appointment.service_name},{' '}
-            {selected.appointment.service_duration &&
-              `${formatDuration(selected.appointment.service_duration)}, `}
-            {formatMoney(selected.appointment.price)}
-          </p>
-          {selected.appointment.user_phone && (
-            <a className={styles.phone} href={`tel:${selected.appointment.user_phone}`}>
-              <FiPhone size={20} aria-hidden="true" />
-              {formatPhone(selected.appointment.user_phone)}
-            </a>
-          )}
-          {['pending', 'confirmed'].includes(selected.appointment.status) && (
-            <AppointmentActions appointment={selected.appointment} onChange={() => finish()} />
-          )}
-        </Modal>
-      )}
-
-      {selected?.block && !selected.appointment && (
-        <ConfirmDialog
-          title="Reabrir horário?"
-          confirmLabel="Remover bloqueio"
-          onClose={() => setSelected(null)}
-          onConfirm={async () => {
-            await removeBlock(selected.block.id);
-            finish('Horário reaberto.');
-          }}
-        >
-          <p>
-            Remove o bloqueio inteiro: {blockDetails(selected.block)}. Agendamentos que ele cancelou não
-            voltam.
-          </p>
-        </ConfirmDialog>
-      )}
-
-      {selected && !selected.appointment && !selected.block && (
-        <SlotDialog
-          barberId={barberId}
-          date={date}
-          time={selected.time}
-          onDone={() => finish(`Horário das ${selected.time} bloqueado.`)}
-          onClose={() => setSelected(null)}
-        />
-      )}
-    </section>
-  );
-}
-
-function SlotDialog({ barberId, date, time, onDone, onClose }) {
-  return (
-    <ConfirmDialog
-      title={`${time} está livre`}
-      confirmLabel="Bloquear horário"
-      onClose={onClose}
-      onConfirm={async () => {
-        await createBlock({
-          barberId,
-          startDate: date,
-          endDate: date,
-          startTime: time,
-          endTime: time,
-          reason: 'Horário bloqueado',
-          action: 'maintenance_warning',
-        });
-        onDone();
-      }}
-    >
-      <p>{formatLongDay(date)}. Marque um cliente ou bloqueie para ninguém agendar.</p>
-      <Button to={`/bookings/new?barber=${barberId}&date=${date}&time=${time}`}>Agendar cliente</Button>
-    </ConfirmDialog>
-  );
-}
-
-export default function Agenda() {
-  const user = getStoredUser();
-  const [params, setParams] = useSearchParams();
-  const isChief = user.role === 'admin';
-  const date = params.get('date') || todayISO();
-  const barberId = isChief ? params.get('barber') || '' : user.id;
+  const items = state.data ? buildDay({ date, ...state.data }) : [];
 
   function update(key, value) {
     const next = new URLSearchParams(params);
@@ -200,40 +152,86 @@ export default function Agenda() {
     setParams(next, { replace: true });
   }
 
+  function finish(message) {
+    setSelected(null);
+    setBlockingDay(false);
+    if (message) toast(message);
+    state.reload();
+  }
+
+  const canBlock = items.some(({ kind, end }) => kind !== 'block' && !isPast(date, end));
+  const blockDay = canBlock && (
+    <Button variant="secondary" onClick={() => setBlockingDay(true)}>
+      Bloquear o dia
+    </Button>
+  );
+  const queue = (
+    <Button
+      variant="secondary"
+      to={isChief ? `/waitlist?barber=${barberId}&date=${date}` : `/waitlist?date=${date}`}
+    >
+      Ver fila de espera
+    </Button>
+  );
+
   return (
-    <>
-      <PageHeader
-        title="Agenda"
-        description={
-          isEnabled(FEATURES.reopenSlot)
-            ? 'Toque num horário para agendar, bloquear ou reabrir.'
-            : 'Toque num horário para agendar ou bloquear.'
-        }
-        actions={
-          <Button
-            variant="secondary"
-            to={isChief ? `/waitlist?barber=${barberId}&date=${date}` : `/waitlist?date=${date}`}
-          >
-            Ver fila de espera
+    <div className={styles.agenda}>
+      <div className={styles.side}>
+        <PageHeader title={formatDayTitle(date)} actions={!wide && blockDay} />
+        {isChief && <BarberSelect value={barberId} onChange={(id) => update('barber', id)} />}
+        <DayPicker wideMonth value={date} onChange={(day) => update('date', day)} />
+        {date !== todayISO() && (
+          <Button variant="link" onClick={() => update('date', '')}>
+            Voltar para hoje
           </Button>
-        }
-      />
-      <div className={styles.agenda}>
-        <div className={styles.filters}>
-          {isChief && <BarberSelect value={barberId} onChange={(id) => update('barber', id)} />}
-          <DayPicker value={date} onChange={(day) => update('date', day)} />
-          {date !== todayISO() && (
-            <Button variant="quiet" onClick={() => update('date', '')}>
-              Voltar para hoje
-            </Button>
-          )}
-        </div>
+        )}
+        {wide && blockDay}
+        {wide && queue}
+      </div>
+
+      <div className={styles.day}>
         {barberId ? (
-          <DayAgenda key={`${barberId}-${date}`} barberId={barberId} date={date} />
+          <AsyncView state={state} rows={6}>
+            {({ appointments }) =>
+              items.length === 0 ? (
+                <EmptyState title="Sem expediente neste dia">Escolha outro dia no calendário.</EmptyState>
+              ) : (
+                <>
+                  <p className={styles.hint}>
+                    {isEnabled(FEATURES.reopenSlot)
+                      ? 'Toque num horário para agendar, bloquear ou reabrir.'
+                      : 'Toque num horário para agendar ou bloquear.'}
+                  </p>
+                  <DaySheet items={items} date={date} appointments={appointments} onSelect={setSelected} />
+                </>
+              )
+            }
+          </AsyncView>
         ) : (
           <EmptyState title="Escolha um barbeiro">A agenda do dia aparece aqui.</EmptyState>
         )}
+        {!wide && queue}
       </div>
-    </>
+
+      {blockingDay && (
+        <BlockDayDialog
+          barberId={barberId}
+          date={date}
+          appointments={state.data.appointments.filter(isOpen)}
+          onDone={() => finish('Dia bloqueado.')}
+          onClose={() => setBlockingDay(false)}
+        />
+      )}
+      {selected && (
+        <SelectedDialog
+          selected={selected}
+          barberId={barberId}
+          date={date}
+          items={items}
+          onFinish={finish}
+          onClose={() => setSelected(null)}
+        />
+      )}
+    </div>
   );
 }

@@ -1,0 +1,276 @@
+.sheet,
+.row {
+  display: grid;
+  gap: 5px;
+}
+
+.sheet h2 {
+  display: none;
+}
+
+/* No celular o que já passou sem cliente só ocuparia espaço. */
+.gone {
+  display: none;
+}
+
+.card {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 18px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.time {
+  flex: none;
+  font: 800 1.75rem / 1 var(--font-display);
+}
+
+.card u {
+  margin-left: auto;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.done {
+  --sheet: var(--paper-used);
+
+  color: var(--text-muted);
+}
+
+.missed {
+  --sheet: var(--paper-used);
+
+  color: var(--text-muted);
+}
+
+.now {
+  --sheet: var(--accent);
+  --line: rgb(255 255 255 / 70%);
+  --focus: var(--paper);
+
+  color: var(--paper);
+}
+
+.visit {
+  --cut: 116px;
+
+  min-height: 72px;
+  padding: 0;
+  background: var(--sheet, var(--paper));
+  mask:
+    radial-gradient(circle 8px at var(--cut) 0, #0000 97%, #000),
+    radial-gradient(circle 8px at var(--cut) 100%, #0000 97%, #000);
+  mask-composite: intersect;
+}
+
+.visit:focus-visible {
+  outline-offset: -5px;
+}
+
+.visit:hover .text strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.visit .time {
+  width: var(--cut);
+  font-size: 2.25rem;
+  text-align: center;
+}
+
+.now .time {
+  font-size: 2.75rem;
+}
+
+.text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 2px 16px 2px 20px;
+  border-left: var(--divider);
+}
+
+.text strong {
+  font: 700 1.625rem / 1.05 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.now .text strong {
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+
+.text > span {
+  font-size: 0.9375rem;
+}
+
+.text svg {
+  display: none;
+}
+
+.note {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.free {
+  border: 3px dashed var(--border);
+}
+
+.free:hover {
+  background: var(--paper);
+}
+
+.free .note {
+  flex: 1;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+
+.block {
+  border: 3px solid var(--line);
+  color: var(--text-muted);
+}
+
+.past {
+  color: var(--text-muted);
+}
+
+.footer {
+  margin-top: var(--space-16);
+}
+
+.legend {
+  display: none;
+}
+
+/* Fileiras de bilhetes: cada quarto de hora é uma coluna. */
+@media (min-width: 1280px) {
+  .sheet {
+    gap: 28px;
+  }
+
+  .sheet h2 {
+    display: block;
+    margin-bottom: 10px;
+  }
+
+  .row {
+    grid-auto-flow: dense;
+    grid-auto-rows: 226px;
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+  }
+
+  .row > li {
+    display: grid;
+    grid-column: var(--from) / span var(--size);
+    min-width: 0;
+  }
+
+  .card,
+  .visit {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    padding: 16px 12px 14px;
+    mask: none;
+  }
+
+  .visit .time,
+  .now .time {
+    width: auto;
+    font-size: 1.75rem;
+    text-align: left;
+  }
+
+  .text {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .text strong,
+  .now .text strong {
+    font-size: 1.5rem;
+  }
+
+  .text > span {
+    font-size: var(--text-14);
+    line-height: 1.35;
+  }
+
+  .free .note {
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    font-weight: 700;
+  }
+
+  .block .note {
+    margin-top: auto;
+    font-size: 0.9375rem;
+  }
+
+  .card u {
+    margin: 0;
+  }
+
+  .past .time {
+    font-weight: 600;
+  }
+
+  .past .note {
+    font-size: var(--text-14);
+  }
+
+  .footer {
+    display: flex;
+    gap: var(--space-24);
+    justify-content: space-between;
+    margin: 0;
+    padding-top: 16px;
+    border-top: 3px dotted var(--ink);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 22px;
+  }
+
+  .legend li {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    border: 0;
+    color: var(--text);
+  }
+
+  .legend li::before {
+    width: 22px;
+    height: 24px;
+    background: var(--sheet, var(--paper));
+    content: '';
+  }
+
+  .legend .free::before {
+    border: 2px dashed var(--border);
+    background: none;
+  }
+
+  .legend .block::before {
+    border: 2px solid var(--line);
+    background: none;
+  }
+
+  .legend .free:hover {
+    background: none;
+  }
+}

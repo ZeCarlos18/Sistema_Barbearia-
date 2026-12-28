@@ -77,6 +77,12 @@ export function formatTicketDay(iso) {
   return `${weekday}, ${format(day, { day: 'numeric', month: 'long' })}`;
 }
 
+/** "Terça, 29", título da agenda. */
+export function formatDayTitle(iso) {
+  const weekday = capitalize(format(iso, { weekday: 'long' }).replace('-feira', ''));
+  return `${weekday}, ${parseDay(iso).getDate()}`;
+}
+
 /** "12 de dezembro", com o ano só quando não é o atual. */
 export function formatPlainDay(iso) {
   const sameYear = toDay(iso).slice(0, 4) === todayISO().slice(0, 4);

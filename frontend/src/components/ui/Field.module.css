@@ -59,6 +59,11 @@ select.input {
   padding-right: 88px;
 }
 
+/* O Edge põe um botão próprio de revelar a senha, repetido com o nosso. */
+.password .input::-ms-reveal {
+  display: none;
+}
+
 .password button {
   position: absolute;
   top: 2px;

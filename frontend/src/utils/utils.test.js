@@ -13,7 +13,17 @@ import {
 } from './dateUtils';
 import { formatDuration, formatPhone, initials, isValidPhone } from './format';
 import { isValidPassword } from './passwordPolicy';
-import { buildDaySlots, findBlock, firstOpenDay, readWorkingHours, mergeDay } from './schedule';
+import {
+  buildDay,
+  buildDaySlots,
+  describeDay,
+  findBlock,
+  firstOpenDay,
+  mergeDay,
+  mergeFree,
+  readWorkingHours,
+  visitState,
+} from './schedule';
 import { getStoredUser, saveSession, updateSession } from './session';
 
 beforeEach(() => {
@@ -144,4 +154,48 @@ test('o dia junta confirmados da agenda e encerrados do painel, sem repetir', ()
   const merged = mergeDay(schedule, { appointments: { today } }, '2026-12-27');
   expect(merged.map((item) => item.id)).toEqual([1, 2]);
   expect(mergeDay(schedule, null, '2026-12-27')).toHaveLength(1);
+});
+
+describe('o dia do barbeiro', () => {
+  const date = '2026-12-29';
+  const hours = { days: [], start: '09:00', end: '13:00' };
+  const visit = (id, time, status = 'confirmed') => ({
+    id,
+    date,
+    time,
+    status,
+    service_duration: 45,
+    user_name: `Cliente ${id}`,
+  });
+
+  test('esconde a meia hora ocupada, junta o bloqueio e separa o que passou', () => {
+    const block = { start_date: date, end_date: date, start_time: '11:30:00', end_time: '12:00:00' };
+    const items = buildDay({ date, hours, blocks: [block], appointments: [visit(1, '10:00:00')] });
+    expect(items.map(({ kind, time, end }) => `${kind} ${time} ${end}`)).toEqual([
+      'past 09:00 09:30',
+      'past 09:30 10:00',
+      'visit 10:00 10:45',
+      'free 11:00 11:30',
+      'block 11:30 12:30',
+      'free 12:30 13:00',
+    ]);
+  });
+
+  test('o vago vai até o próximo cliente', () => {
+    const items = buildDay({ date, hours, blocks: [], appointments: [visit(1, '12:00:00')] });
+    const gap = mergeFree(items).find(({ kind }) => kind === 'free');
+    expect(gap).toMatchObject({ time: '10:30', end: '12:00', next: { appointment: { id: 1 } } });
+  });
+
+  test('situação de cada atendimento', () => {
+    const day = [
+      visit(1, '09:00:00', 'completed'),
+      visit(2, '09:15:00'),
+      visit(3, '10:00:00'),
+      visit(4, '11:00:00'),
+      visit(5, '09:00:00', 'no_show'),
+    ];
+    expect(day.map(visitState)).toEqual(['done', 'late', 'now', 'next', 'missed']);
+    expect(describeDay(day)).toBe('1 atendido, 1 a concluir, 1 agora, 1 por vir, 1 falta');
+  });
 });

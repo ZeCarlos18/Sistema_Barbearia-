@@ -3,6 +3,7 @@
   --ink: #10243b;
   --paper: #ffffff;
   --tint: #eaf1f6;
+  --paper-used: #e9f0f6;
 
   --bg: #d5e4ee;
   --surface: var(--paper);
@@ -13,6 +14,7 @@
 
   --text: var(--ink);
   --text-muted: #46596e;
+  --text-disabled: #7690a5;
 
   --action: var(--ink);
   --action-hover: #1f3f62;

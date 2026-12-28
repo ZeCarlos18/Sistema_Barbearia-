@@ -85,6 +85,7 @@
   text-align: center;
 }
 
+.badge,
 .name,
 .what,
 .wideOnly {
@@ -232,6 +233,16 @@
 
   .what {
     display: inline;
+  }
+
+  .badge {
+    display: block;
+    margin-left: 8px;
+    padding: 0 7px;
+    border-radius: 3px;
+    background: var(--accent);
+    color: var(--paper);
+    font: 700 0.9375rem / 22px var(--font);
   }
 
   .wideOnly {

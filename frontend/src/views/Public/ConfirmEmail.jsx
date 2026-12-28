@@ -20,7 +20,11 @@ export default function ConfirmEmail() {
         {loading && <Loading label="Confirmando o e-mail" rows={1} />}
         {error && <Notice tone="danger">{error.message}</Notice>}
         {data && <Notice tone="success">E-mail confirmado. Use o endereço novo para entrar.</Notice>}
-        {!loading && <Button to="/">Continuar</Button>}
+        {!loading && (
+          <Button full to="/">
+            Continuar
+          </Button>
+        )}
       </div>
     </AuthLayout>
   );
