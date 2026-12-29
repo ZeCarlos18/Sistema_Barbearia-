@@ -3,6 +3,7 @@ const Appointment = require('../models/Appointment');
 const Unavailability = require('../models/Unavailability');
 const Service = require('../models/Service');
 const Waitlist = require('../models/Waitlist');
+const { summarizeBilling } = require('../utils/billing');
 const { handleError } = require('../utils/errorHandler');
 const { shopNow } = require('../utils/shopTime');
 
@@ -24,16 +25,12 @@ class BarberController {
 
       const { date: today } = shopNow();
       const todayAppointments = appointments.filter(apt => apt.date === today && apt.status !== 'cancelled');
+      const billing = summarizeBilling(todayAppointments);
 
-      const expectedAppointments = todayAppointments.filter(apt => apt.status !== 'no_show');
-      const dailyProfit = expectedAppointments.reduce((total, appointment) => {
-        const rawValue = appointment.service_price ?? appointment.price ?? 0;
-        const numericValue = Number(rawValue);
-        return total + (Number.isFinite(numericValue) ? numericValue : 0);
-      }, 0);
-
+      // A lista vem do mais novo para o mais antigo; aqui interessam os primeiros a acontecer
       const upcomingAppointments = appointments
         .filter(apt => apt.date > today && apt.status !== 'cancelled')
+        .reverse()
         .slice(0, 10);
 
       const completedAppointments = appointments.filter(apt => apt.status === 'completed');
@@ -65,7 +62,11 @@ class BarberController {
               cancelledAppointments: cancelledAppointments.length,
               pendingAppointments: appointments.filter(apt => apt.status === 'pending').length,
               confirmedAppointments: appointments.filter(apt => apt.status === 'confirmed').length,
-              dailyProfit
+              forecastToday: billing.forecast,
+              billedToday: billing.billed,
+              remainingToday: billing.remaining,
+              // Nome antigo de forecastToday, até a tela trocar
+              dailyProfit: billing.forecast
             }
           },
           unavailabilities: activeUnavailabilities,

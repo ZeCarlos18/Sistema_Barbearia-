@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Appointment = require('../models/Appointment');
 const BarberAvailability = require('../models/BarberAvailability');
 const AppError = require('../utils/AppError');
+const { summarizeBilling } = require('../utils/billing');
 const { shopNow } = require('../utils/shopTime');
 const { withTransaction } = require('../utils/withTransaction');
 
@@ -43,10 +44,9 @@ class BarberService {
                SUM(a.status = 'confirmed') AS confirmed_appointments,
                SUM(a.status = 'pending') AS pending_appointments,
                SUM(a.status = 'cancelled') AS cancelled_appointments,
-               COALESCE(SUM(CASE WHEN a.status = 'completed' THEN COALESCE(a.price, s.price, 0) ELSE 0 END), 0) AS total_revenue
+               SUM(IF(a.status = 'completed', a.price, 0)) AS total_revenue
         FROM users u
         LEFT JOIN appointments a ON a.barber_id = u.id
-        LEFT JOIN services s ON a.service_id = s.id
         WHERE u.role = 'barber'
         GROUP BY u.id
         ORDER BY u.name ASC
@@ -85,11 +85,6 @@ class BarberService {
     const pendingAppointments = appointments.filter(apt => apt.status === 'pending');
     const cancelledAppointments = appointments.filter(apt => apt.status === 'cancelled');
 
-    const totalRevenue = completedAppointments.reduce((acc, apt) => {
-      const price = Number(apt.service_price ?? apt.price ?? 0);
-      return acc + (Number.isFinite(price) ? price : 0);
-    }, 0);
-
     const now = shopNow();
     const startsAt = ({ date, time }) => `${date} ${time.slice(0, 5)}`;
     const schedule = appointments
@@ -112,8 +107,7 @@ class BarberService {
     const cutsMap = new Map();
 
     completedAppointments.forEach(apt => {
-      const price = Number(apt.service_price ?? apt.price ?? 0);
-      revenueMap.set(apt.date, (revenueMap.get(apt.date) || 0) + (Number.isFinite(price) ? price : 0));
+      revenueMap.set(apt.date, (revenueMap.get(apt.date) || 0) + Number(apt.price));
       cutsMap.set(apt.date, (cutsMap.get(apt.date) || 0) + 1);
     });
 
@@ -141,7 +135,7 @@ class BarberService {
         confirmedAppointments: confirmedAppointments.length,
         pendingAppointments: pendingAppointments.length,
         cancelledAppointments: cancelledAppointments.length,
-        totalRevenue: Number(totalRevenue.toFixed(2)),
+        totalRevenue: summarizeBilling(appointments).billed,
         cutsPerformed: completedAppointments.length
       },
       schedule: schedule.map(apt => ({
@@ -152,7 +146,7 @@ class BarberService {
         date: apt.date,
         time: apt.time.slice(0, 5),
         status: apt.status,
-        price: Number(apt.service_price ?? apt.price ?? 0)
+        price: Number(apt.price)
       })),
       chartData
     };

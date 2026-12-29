@@ -33,19 +33,11 @@ class Unavailability {
   }
 
   static async findByBarberId(barberId) {
-    try {
-      const [rows] = await pool.query(
-        'SELECT * FROM unavailabilities WHERE barber_id = ? ORDER BY start_date DESC, start_time DESC',
-        [barberId]
-      );
-      return rows;
-    } catch (error) {
-      if (error.code === 'ER_NO_SUCH_TABLE') {
-        return [];
-      }
-
-      throw error;
-    }
+    const [rows] = await pool.query(
+      'SELECT * FROM unavailabilities WHERE barber_id = ? ORDER BY start_date DESC, start_time DESC',
+      [barberId]
+    );
+    return rows;
   }
 
   /** Agendamentos que acontecem, no todo ou em parte, dentro do período de um bloqueio. */
