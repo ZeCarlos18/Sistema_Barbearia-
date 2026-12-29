@@ -24,6 +24,17 @@ class Waitlist {
     return rows.length > 0 ? rows[0] : null;
   }
 
+  /** Períodos reservados por ofertas da fila que ainda esperam resposta. */
+  static async findOfferedPeriods(barberId, date, db = pool) {
+    const [rows] = await db.query(`
+      SELECT w.id, w.time AS start_time, ADDTIME(w.time, SEC_TO_TIME(s.duration * 60)) AS end_time
+      FROM waitlist_entries w
+      JOIN services s ON w.service_id = s.id
+      WHERE w.barber_id = ? AND w.date = ? AND w.status = 'notified'
+    `, [barberId, date]);
+    return rows;
+  }
+
   static async findByUserBarberDateTime(userId, barberId, date, time) {
     const [rows] = await pool.query(
       `SELECT * FROM waitlist_entries
@@ -34,12 +45,17 @@ class Waitlist {
     return rows.length > 0 ? rows[0] : null;
   }
 
-  static async _getBarberPriority(db, barberId) {
+  /** Critério da fila do barbeiro: arrival_order ou haircut_count. */
+  static async getBarberPriority(barberId, db = pool) {
     const [rows] = await db.query(
       'SELECT waitlist_priority FROM users WHERE id = ?',
       [barberId]
     );
     return rows[0]?.waitlist_priority || 'arrival_order';
+  }
+
+  static async setBarberPriority(barberId, priority) {
+    await pool.query('UPDATE users SET waitlist_priority = ? WHERE id = ?', [priority, barberId]);
   }
 
   // Checks whether any entry in this slot has manual_position set (means barber has manually ordered the queue)
@@ -84,7 +100,7 @@ class Waitlist {
     }
 
     // No manual position — use natural priority
-    const priority = await Waitlist._getBarberPriority(pool, barber_id);
+    const priority = await Waitlist.getBarberPriority(barber_id);
 
     if (priority === 'haircut_count') {
       const [myCutsRows] = await pool.query(
@@ -150,7 +166,7 @@ class Waitlist {
       return rows.length > 0 ? rows[0] : null;
     }
 
-    const priority = await Waitlist._getBarberPriority(db, barberId);
+    const priority = await Waitlist.getBarberPriority(barberId, db);
 
     if (priority === 'haircut_count') {
       const [rows] = await db.query(`
@@ -183,7 +199,7 @@ class Waitlist {
   // Rule 4: Full waitlist for barber view — returns ordered list with position, name, time in queue
   static async getFullWaitlist(barberId, date, time) {
     const hasManual = await Waitlist._hasManualOrder(pool, barberId, date, time);
-    const priority = await Waitlist._getBarberPriority(pool, barberId);
+    const priority = await Waitlist.getBarberPriority(barberId);
 
     let orderClause;
     if (hasManual) {

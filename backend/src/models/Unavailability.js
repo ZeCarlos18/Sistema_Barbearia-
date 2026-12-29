@@ -1,4 +1,6 @@
 const pool = require('../database');
+const Appointment = require('./Appointment');
+const { blockPeriod, blocksTime, toTime } = require('../utils/scheduleHelper');
 
 class Unavailability {
   static async create(data, db = pool) {
@@ -46,34 +48,20 @@ class Unavailability {
     }
   }
 
+  /** Agendamentos que acontecem, no todo ou em parte, dentro do período de um bloqueio. */
   static async findConflictingAppointments(barberId, startDate, endDate, startTime, endTime) {
-    let query = `
+    const { start, end } = blockPeriod({ start_time: startTime, end_time: endTime });
+
+    const [rows] = await pool.query(`
       SELECT a.id, a.user_id, a.date, a.time, u.name as user_name, u.email as user_email, s.name as service_name
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN services s ON a.service_id = s.id
       WHERE a.barber_id = ? AND a.status IN ('confirmed', 'completed')
-    `;
+        AND a.date BETWEEN ? AND ?
+        AND a.time < TIME(?) AND ${Appointment.END_TIME} > TIME(?)
+    `, [barberId, startDate, endDate, toTime(end), toTime(start)]);
 
-    const params = [barberId];
-
-    if (startDate === endDate) {
-      query += ` AND a.date = ?`;
-      params.push(startDate);
-
-      if (startTime && endTime && startTime !== endTime) {
-        query += ` AND TIME(a.time) BETWEEN ? AND ?`;
-        params.push(startTime, endTime);
-      } else if (startTime && endTime && startTime === endTime) {
-        query += ` AND TIME(a.time) = ?`;
-        params.push(startTime);
-      }
-    } else {
-      query += ` AND a.date BETWEEN ? AND ?`;
-      params.push(startDate, endDate);
-    }
-
-    const [rows] = await pool.query(query, params);
     return rows;
   }
 
@@ -97,28 +85,13 @@ class Unavailability {
     return result.affectedRows > 0;
   }
 
-  static async findActiveUnavailabilities(barberId, date, time) {
-    try {
-      let query = `SELECT * FROM unavailabilities WHERE barber_id = ? AND start_date <= ? AND end_date >= ?`;
-      const params = [barberId, date, date];
-
-      if (time !== undefined && time !== null) {
-        query += ` AND ((start_time IS NULL AND end_time IS NULL) OR (start_time IS NOT NULL AND end_time IS NOT NULL AND TIME(?) BETWEEN TIME(start_time) AND TIME(end_time)))`;
-        params.push(time);
-      } else {
-        // when time not provided, return all unavailabilities for the day (full-day and time-ranged)
-        // no extra params needed
-      }
-
-      const [rows] = await pool.query(query, params);
-      return rows;
-    } catch (error) {
-      if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_TABLE_ERROR') {
-        return [];
-      }
-
-      throw error;
-    }
+  /** Bloqueios do barbeiro que valem na data e, se `time` vier, que cobrem esse horário. */
+  static async findActiveUnavailabilities(barberId, date, time = null, db = pool) {
+    const [rows] = await db.query(
+      'SELECT * FROM unavailabilities WHERE barber_id = ? AND start_date <= ? AND end_date >= ?',
+      [barberId, date, date]
+    );
+    return time ? rows.filter((block) => blocksTime(block, time)) : rows;
   }
 }
 

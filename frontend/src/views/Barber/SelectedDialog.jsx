@@ -7,7 +7,7 @@ import Notice from '../../components/ui/Notice';
 import useSubmit from '../../hooks/useSubmit';
 import { createBlock, removeBlock } from '../../services/availabilityService';
 import { formatLongDay, formatTime, toDay } from '../../utils/dateUtils';
-import { endTime, freeFrom, gapLength } from '../../utils/schedule';
+import { blockEnd, freeFrom, gapLength } from '../../utils/schedule';
 
 function blockDetails(block) {
   const oneDay = toDay(block.start_date) === toDay(block.end_date);
@@ -15,9 +15,7 @@ function blockDetails(block) {
     ? formatLongDay(block.start_date)
     : `${formatLongDay(block.start_date)} até ${formatLongDay(block.end_date).toLowerCase()}`;
   if (!block.start_time) return `${days}, o dia todo`;
-  // A API bloqueia também a meia hora que começa na hora final.
-  const end = formatTime(endTime(block.end_time, 30));
-  return `${days}, das ${formatTime(block.start_time)} às ${end}`;
+  return `${days}, das ${formatTime(block.start_time)} às ${formatTime(blockEnd(block))}`;
 }
 
 function SlotDialog({ barberId, date, time, gap, onDone, onClose }) {

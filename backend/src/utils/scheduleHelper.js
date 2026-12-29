@@ -1,65 +1,77 @@
-const BUSINESS_START_HOUR = 9;
-const BUSINESS_END_HOUR = 19;
+// Horário da barbearia, usado pelo barbeiro que ainda não definiu o próprio
+const OPENING = '09:00';
+const CLOSING = '19:00';
+const SLOT_MINUTES = 30;
+const DAY_MINUTES = 24 * 60;
 
-/**
- * Normaliza um valor de horário vindo do MySQL (string "HH:MM:SS" ou objeto Date/TIME)
- * para o formato "HH:MM".
- */
-function normalizeTimeValue(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'string') return value.substring(0, 5);
-  const hours = String(value.getHours()).padStart(2, '0');
-  const minutes = String(value.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
+/** "HH:MM" ou "HH:MM:SS" em minutos desde a meia-noite. */
+function toMinutes(time) {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+/** Minutos desde a meia-noite em "HH:MM". */
+function toTime(minutes) {
+  const hours = String(Math.floor(minutes / 60)).padStart(2, '0');
+  return `${hours}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** Diz se dois períodos se cruzam. Um pode começar no minuto em que o outro termina. */
+function overlaps(startA, endA, startB, endB) {
+  return startA < endB && endA > startB;
+}
+
+/** Dias de atendimento (0 = domingo) guardados como "[1,2,3]" ou "1,2,3". */
+function parseAvailableDays(raw) {
+  if (!raw) return [];
+  try {
+    return [JSON.parse(raw)].flat().map(Number);
+  } catch {
+    return raw.split(',').map(Number).filter((day) => !Number.isNaN(day));
+  }
 }
 
 /**
- * Gera a grade de horários de funcionamento da barbearia (9h às 19h, de 30 em 30 minutos)
+ * Horários em que o barbeiro começa atendimentos numa data, de 30 em 30 minutos, em minutos.
+ * Sem dias ou horas definidos, vale o funcionamento da barbearia.
  */
-function generateTimeSlots() {
+function workingSlots(barber, date) {
+  const [year, month, day] = date.split('-').map(Number);
+  const days = parseAvailableDays(barber.available_days);
+  if (days.length > 0 && !days.includes(new Date(year, month - 1, day).getDay())) return [];
+
   const slots = [];
-  for (let hour = BUSINESS_START_HOUR; hour < BUSINESS_END_HOUR; hour++) {
-    slots.push(`${hour.toString().padStart(2, '0')}:00`);
-    slots.push(`${hour.toString().padStart(2, '0')}:30`);
+  const end = toMinutes(barber.end_time || CLOSING);
+  for (let start = toMinutes(barber.start_time || OPENING); start < end; start += SLOT_MINUTES) {
+    slots.push(start);
   }
   return slots;
 }
 
 /**
- * Constrói a lista de horários bloqueados por indisponibilidades ativas (RF12) de um barbeiro.
- * Retorna { fullDayBlocked, blockedTimes }.
+ * Período do dia coberto por um bloqueio (RF12), em minutos. O fim fica de fora: até as 15:00
+ * libera as 15:00. Sem hora, vale o dia todo; com início e fim iguais, só aquele horário.
  */
-function buildUnavailabilityBlocks(activeUnavailabilities) {
-  const fullDayBlocked = activeUnavailabilities.some(
-    (u) => u.start_time === null && u.end_time === null
-  );
+function blockPeriod({ start_time: startTime, end_time: endTime }) {
+  if (!startTime || !endTime) return { start: 0, end: DAY_MINUTES };
+  const start = toMinutes(startTime);
+  const end = toMinutes(endTime);
+  return { start, end: end > start ? end : start + SLOT_MINUTES };
+}
 
-  const blockedTimes = [];
-  if (!fullDayBlocked) {
-    for (const u of activeUnavailabilities) {
-      if (u.start_time && u.end_time) {
-        const start = normalizeTimeValue(u.start_time);
-        const end = normalizeTimeValue(u.end_time);
-        if (!start || !end) continue;
-        let [curH, curM] = start.split(':').map(Number);
-        const [endH, endM] = end.split(':').map(Number);
-        while (curH < 24) {
-          blockedTimes.push(`${String(curH).padStart(2, '0')}:${String(curM).padStart(2, '0')}`);
-          if (curH === endH && curM === endM) break;
-          curM += 30;
-          if (curM >= 60) { curM = 0; curH += 1; }
-        }
-      }
-    }
-  }
-
-  return { fullDayBlocked, blockedTimes };
+/** Diz se um bloqueio cobre o horário. */
+function blocksTime(block, time) {
+  const { start, end } = blockPeriod(block);
+  const moment = toMinutes(time);
+  return moment >= start && moment < end;
 }
 
 module.exports = {
-  BUSINESS_START_HOUR,
-  BUSINESS_END_HOUR,
-  normalizeTimeValue,
-  generateTimeSlots,
-  buildUnavailabilityBlocks
+  SLOT_MINUTES,
+  toMinutes,
+  toTime,
+  overlaps,
+  workingSlots,
+  blockPeriod,
+  blocksTime
 };

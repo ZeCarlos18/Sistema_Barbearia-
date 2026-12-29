@@ -12,6 +12,15 @@ class BarberAvailability {
     return true;
   }
 
+  /** Barbeiro com a situação da conta e o horário de atendimento, ou null. */
+  static async findBarber(barberId, db = pool) {
+    const [rows] = await db.query(
+      'SELECT id, active, available_days, start_time, end_time FROM users WHERE id = ? AND role = "barber"',
+      [barberId]
+    );
+    return rows.length > 0 ? rows[0] : null;
+  }
+
   static async getSchedule(barberId) {
     const [rows] = await pool.query(
       'SELECT id, name, available_days, start_time, end_time FROM users WHERE id = ? AND role = "barber"',
