@@ -53,7 +53,7 @@ class User {
   static async findOrCreateClient({ name, phone }, db = pool) {
     if (phone) {
       const [existing] = await db.query(
-        'SELECT id, name, email, phone, role FROM users WHERE phone = ?',
+        "SELECT id, name, email, phone, role FROM users WHERE phone = ? AND role = 'client'",
         [phone]
       );
 
