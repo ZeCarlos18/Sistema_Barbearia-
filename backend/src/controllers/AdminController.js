@@ -1,13 +1,29 @@
 const User = require('../models/User');
 const BarberService = require('../services/BarberService');
+const SummaryService = require('../services/SummaryService');
+const AppError = require('../utils/AppError');
 const { handleError } = require('../utils/errorHandler');
 const { STRONG_PASSWORD_RULE, isStrongPassword } = require('../utils/passwordPolicy');
+const { shopNow } = require('../utils/shopTime');
+const { isDate } = require('../utils/validation');
 
 /**
  * AdminController - Controlador de administração
  * Gerencia funções administrativas como gestão de barbeiros
  */
 class AdminController {
+  /** GET /api/admin/summary?date=YYYY-MM-DD. Sem data, o dia de hoje. */
+  static async getSummary(req, res) {
+    try {
+      const { date = shopNow().date } = req.query;
+      if (!isDate(date)) throw new AppError(400, 'VALIDATION_ERROR', 'Informe uma data válida.');
+
+      res.json({ success: true, data: await SummaryService.getDay(date) });
+    } catch (error) {
+      handleError(res, error, 'Erro ao montar o resumo do dia', 'AdminController');
+    }
+  }
+
   /**
    * Criar novo barbeiro
    * POST /api/admin/barbers

@@ -14,4 +14,5 @@ describe('API', () => {
   require('./api/timezone');
   require('./api/account');
   require('./api/responses');
+  require('./api/summary');
 });
