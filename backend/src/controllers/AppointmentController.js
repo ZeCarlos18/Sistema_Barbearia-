@@ -27,10 +27,11 @@ class AppointmentController {
 
       // O userId sempre vem do token autenticado, nunca do corpo da requisição:
       // isso impede que alguém crie agendamentos em nome de outro usuário.
-      const { barberId, serviceId, date, time } = req.body;
+      const { barberId, serviceIds, serviceId, date, time } = req.body;
       const appointment = await AppointmentService.createForClient({
         userId: req.userId,
         barberId,
+        serviceIds,
         serviceId,
         date,
         time
@@ -241,7 +242,7 @@ class AppointmentController {
         return res.status(403).json({ success: false, message: 'Apenas barbeiros ou o barbeiro chefe podem registrar agendamentos manuais.' });
       }
 
-      const { serviceId, date, time, barberId, clientId, clientName, clientPhone } = req.body;
+      const { serviceIds, serviceId, date, time, barberId, clientId, clientName, clientPhone } = req.body;
 
       // 1. Resolve o barbeiro alvo da agenda
       let targetBarberId;
@@ -260,6 +261,7 @@ class AppointmentController {
 
       const appointment = await AppointmentService.createManual({
         barberId: targetBarberId,
+        serviceIds,
         serviceId,
         date,
         time,

@@ -1,4 +1,5 @@
 const pool = require('../database');
+const Appointment = require('./Appointment');
 
 // Um e-mail que falhou é tentado de novo depois do intervalo, até o limite de tentativas
 const EMAIL_ATTEMPTS = 5;
@@ -14,7 +15,8 @@ class Reminder {
   static async findDue(now, defaults) {
     const [rows] = await pool.query(`
       SELECT a.id, a.user_id, a.barber_id, a.date, a.time,
-             u.name AS user_name, u.email AS user_email, b.name AS barber_name, s.name AS service_name,
+             u.name AS user_name, u.email AS user_email, b.name AS barber_name,
+             ${Appointment.SERVICE_NAMES} AS service_name,
              COALESCE(p.app_reminder, ?) AND r.app_sent_at IS NULL AS app_due,
              COALESCE(p.email_reminder, ?) AND u.email IS NOT NULL AND r.email_sent_at IS NULL
                AND COALESCE(r.email_attempts, 0) < ${EMAIL_ATTEMPTS}

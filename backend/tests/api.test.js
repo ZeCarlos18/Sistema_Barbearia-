@@ -7,6 +7,8 @@ describe('API', () => {
 
   require('./api/permissions');
   require('./api/booking');
+  require('./api/client-agenda');
+  require('./api/services');
   require('./api/blocks');
   require('./api/reschedule');
   require('./api/waitlist');

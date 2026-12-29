@@ -1,5 +1,8 @@
 const pool = require('../database');
+const BookedServices = require('./BookedServices');
 const { withTransaction } = require('../utils/withTransaction');
+
+const booked = new BookedServices({ table: 'waitlist_extra_services', key: 'entry_id', record: 'w' });
 
 class Waitlist {
   // Tempo que a pessoa tem para responder a uma oferta
@@ -8,19 +11,30 @@ class Waitlist {
   // Fim do prazo de uma oferta aberta ou já respondida
   static EXPIRES_AT = `DATE_ADD(w.notified_at, INTERVAL ${Waitlist.OFFER_MINUTES} MINUTE)`;
 
-  static async create({ userId, barberId, serviceId, date, time }, db = pool) {
+  // Os serviços da entrada "w", que precisa vir junto do primeiro deles, em "s"
+  static SERVICE_NAMES = booked.NAMES;
+  static SERVICES = `
+    ${booked.NAMES} AS service_name, ${booked.IDS} AS service_ids, ${booked.MINUTES} AS service_duration
+  `;
+
+  /** Colocar alguém na fila. `booking` vem de combineServices. */
+  static async create({ userId, barberId, booking, date, time }, db) {
+    const serviceIds = booking.services.map(({ id }) => id);
+    const [serviceId] = serviceIds;
     const [result] = await db.query(
       `INSERT INTO waitlist_entries (user_id, barber_id, service_id, date, time, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 'waiting', NOW(), NOW())`,
       [userId, barberId, serviceId, date, time]
     );
-    return { id: result.insertId, userId, barberId, serviceId, date, time, status: 'waiting' };
+    await booked.saveExtras(result.insertId, booking.services, db);
+
+    return { id: result.insertId, userId, barberId, serviceId, serviceIds, date, time, status: 'waiting' };
   }
 
   static async findById(id, db = pool) {
     const [rows] = await db.query(`
       SELECT w.*, u.name as user_name, u.email as user_email, u.phone as user_phone,
-             b.name as barber_name, s.name as service_name,
+             b.name as barber_name, ${Waitlist.SERVICES},
              IF(w.status = 'notified', ${Waitlist.EXPIRES_AT}, NULL) AS expires_at
       FROM waitlist_entries w
       LEFT JOIN users u ON w.user_id = u.id
@@ -28,13 +42,13 @@ class Waitlist {
       LEFT JOIN services s ON w.service_id = s.id
       WHERE w.id = ?
     `, [id]);
-    return rows.length > 0 ? rows[0] : null;
+    return BookedServices.read(rows)[0] || null;
   }
 
   /** Períodos reservados por ofertas da fila que ainda esperam resposta. */
   static async findOfferedPeriods(barberId, date, db = pool) {
     const [rows] = await db.query(`
-      SELECT w.id, w.time AS start_time, ADDTIME(w.time, SEC_TO_TIME(s.duration * 60)) AS end_time
+      SELECT w.id, w.time AS start_time, ADDTIME(w.time, SEC_TO_TIME(${booked.MINUTES} * 60)) AS end_time
       FROM waitlist_entries w
       JOIN services s ON w.service_id = s.id
       WHERE w.barber_id = ? AND w.date = ? AND w.status = 'notified'
@@ -188,8 +202,7 @@ class Waitlist {
         w.pending_position,
         u.name as user_name,
         u.phone as user_phone,
-        s.name as service_name,
-        s.duration as service_duration,
+        ${Waitlist.SERVICES},
         TIMESTAMPDIFF(MINUTE, w.created_at, NOW()) as minutes_waiting,
         (SELECT COUNT(*) FROM appointments a
          WHERE a.user_id = w.user_id AND a.barber_id = w.barber_id
@@ -201,7 +214,7 @@ class Waitlist {
       ORDER BY ${orderClause}
     `, [barberId, date, time]);
 
-    return rows.map((row, index) => ({ ...row, position: index + 1 }));
+    return BookedServices.read(rows).map((row, index) => ({ ...row, position: index + 1 }));
   }
 
   // Rule 5: Get all time slots that have waiting clients for a barber on a given date
@@ -261,7 +274,7 @@ class Waitlist {
 
   static async findByUserId(userId) {
     const [rows] = await pool.query(`
-      SELECT w.*, b.name as barber_name, s.name as service_name,
+      SELECT w.*, b.name as barber_name, ${Waitlist.SERVICES},
              IF(w.status = 'notified', ${Waitlist.EXPIRES_AT}, NULL) AS expires_at
       FROM waitlist_entries w
       LEFT JOIN users b ON w.barber_id = b.id
@@ -269,7 +282,7 @@ class Waitlist {
       WHERE w.user_id = ?
       ORDER BY w.created_at DESC
     `, [userId]);
-    return rows;
+    return BookedServices.read(rows);
   }
 
   /** Filas em que a pessoa espera ou tem uma vaga oferecida. */

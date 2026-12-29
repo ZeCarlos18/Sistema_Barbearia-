@@ -282,6 +282,11 @@ npm test           # Executar testes
   aceitam `?page=1&limit=20` (até 100) e respondem também com
   `"meta": { "page": 1, "limit": 20, "total": 57 }`. Sem esses parâmetros, vem a lista inteira.
 
+**Vários serviços no mesmo horário:** ao marcar, no registro manual e na fila de espera, mande
+`"serviceIds": [2, 5]` (de 1 a 10, sem repetir) no lugar de `serviceId`. Os tempos e os preços se somam em um
+agendamento só. Em `GET /api/available-times?...&serviceIds=2,5`, o horário com `freeMinutes` está livre, mas
+não dá tempo de fazer tudo até o próximo compromisso.
+
 O formato é garantido em `backend/src/middlewares/responseFormat.js`, e a paginação fica em
 `backend/src/utils/pagination.js`.
 

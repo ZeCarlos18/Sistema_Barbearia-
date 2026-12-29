@@ -50,6 +50,7 @@ Cada pessoa trabalha na sua área e no seu arquivo de tarefas. Os detalhes de ca
 - **CA-12** (DAD-08, DAD-09): Dados pessoais e retenção (LGPD)
 - **CA-15** (TES-01): Testes de API
 - **CA-16** (UX-02): Resumo da barbearia para o chefe
+- **CA-17** (QUA-23, QUA-24): Vários serviços no mesmo agendamento (backend)
 
 **Teogenes** — front-end e design (telas, componentes, cores, tipografia, navbar, ícones, imagens, responsividade, acessibilidade, textos). Pastas: `frontend/`. Arquivo: `.privado/tarefas/teogenes.md`
 - **TE-1** (ARQ-04): Modernizar o build do front (Vite)
@@ -61,6 +62,7 @@ Cada pessoa trabalha na sua área e no seu arquivo de tarefas. Os detalhes de ca
 - **TE-7** (DES-01): Desempenho no navegador
 - **TE-8** (MOR-01, MOR-02, MOR-05): Limpeza do front
 - **TE-9** (QUA-01, QUA-05, QUA-08, QUA-11, QUA-15, QUA-16, QUA-17, QUA-19, QUA-13, AUT-06, AUT-08, DAD-08, ARQ-07, UX-02, SEG-03, SEG-08): Metades de tela dos contratos BE/FE
+- **TE-10** (QUA-23): Escolher vários serviços no mesmo horário
 
 > **JC-8/ARQ-01 é pré-requisito:** travar o build (locks + versões) deve ser feito primeiro, pois destrava os clones limpos de todos.
 

@@ -1,4 +1,5 @@
 const pool = require('../database');
+const BookedServices = require('./BookedServices');
 const AppError = require('../utils/AppError');
 const { toMinutes, toTime } = require('../utils/scheduleHelper');
 const { findPage } = require('../utils/pagination');
@@ -10,9 +11,44 @@ const rejectTakenSlot = (error) => {
   throw error;
 };
 
+const booked = new BookedServices({ table: 'appointment_extra_services', key: 'appointment_id', record: 'a' });
+
+/** Buscar agendamentos em uma consulta que traga SERVICES. */
+async function findRows(sql, params, db = pool) {
+  const [rows] = await db.query(sql, params);
+  return BookedServices.read(rows);
+}
+
+/** O mesmo, para uma lista que pode vir por página, como em findPage. */
+async function findRowsPage(list, page) {
+  const { data, ...rest } = await findPage(list, page);
+  return { data: BookedServices.read(data), ...rest };
+}
+
+/** Períodos de um dia tomados na agenda de quem está em `column` (barber_id ou user_id). */
+async function findBusy(column, id, date, db) {
+  const [rows] = await db.query(`
+    SELECT a.id, a.time AS start_time, ${Appointment.END_TIME} AS end_time
+    FROM appointments a
+    JOIN services s ON a.service_id = s.id
+    WHERE a.${column} = ? AND a.date = ? AND a.status IN ('pending', 'confirmed', 'completed')
+  `, [id, date]);
+
+  return rows;
+}
+
 class Appointment {
   // Fim do atendimento. Os registros anteriores a end_time usam a duração do serviço.
   static END_TIME = 'COALESCE(a.end_time, ADDTIME(a.time, SEC_TO_TIME(s.duration * 60)))';
+
+  // Duração reservada na agenda, em minutos
+  static DURATION = 'COALESCE(TIME_TO_SEC(TIMEDIFF(a.end_time, a.time)) DIV 60, s.duration)';
+
+  // Os serviços do agendamento "a", que precisa vir junto do primeiro deles, em "s"
+  static SERVICE_NAMES = booked.NAMES;
+  static SERVICES = `
+    ${booked.NAMES} AS service_name, ${booked.IDS} AS service_ids, ${Appointment.DURATION} AS service_duration
+  `;
 
   // Totais por situação e o faturado, para qualquer consulta que agrupe agendamentos em "a"
   static TOTALS = `
@@ -25,7 +61,7 @@ class Appointment {
   `;
 
   static SELECT_FOR_BARBER = `
-    SELECT a.*, s.price as service_price, u.name as user_name, u.email as user_email, s.name as service_name
+    SELECT a.*, s.price as service_price, u.name as user_name, u.email as user_email, ${Appointment.SERVICES}
     FROM appointments a
     LEFT JOIN users u ON a.user_id = u.id
     LEFT JOIN services s ON a.service_id = s.id
@@ -33,26 +69,31 @@ class Appointment {
 
   /**
    * Criar novo agendamento
-   * @param {Object} appointmentData - Dados do agendamento {userId, barberId, service, date, time}
-   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
+   * @param {Object} appointmentData - {userId, barberId, booking, date, time}, com booking de
+   *   combineServices
+   * @param {Object} db - Conexão da transação em andamento
    * @returns {Object} Dados do agendamento criado
    */
-  static async create(appointmentData, db = pool) {
-    const { userId, barberId, service, date, time } = appointmentData;
-    const { id: serviceId, price } = service;
-    const endTime = toTime(toMinutes(time) + service.duration);
+  static async create(appointmentData, db) {
+    const { userId, barberId, booking, date, time } = appointmentData;
+    const { services, price, duration } = booking;
+    const serviceId = services[0].id;
+    const endTime = toTime(toMinutes(time) + duration);
 
     const [result] = await db.query(
       "INSERT INTO appointments (user_id, barber_id, service_id, price, date, time, end_time, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW(), NOW())",
       [userId, barberId, serviceId, price, date, time, endTime]
     ).catch(rejectTakenSlot);
+    await booked.saveExtras(result.insertId, services, db);
 
     return {
       id: result.insertId,
       userId,
       barberId,
       serviceId,
+      serviceIds: services.map(({ id }) => id),
       price,
+      duration,
       date,
       time,
       endTime,
@@ -69,7 +110,7 @@ class Appointment {
   static findAll(page) {
     const sql = `
       SELECT a.*, u.name as user_name, u.email as user_email,
-              b.name as barber_name, s.name as service_name
+              b.name as barber_name, ${Appointment.SERVICES}
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN users b ON a.barber_id = b.id
@@ -77,7 +118,7 @@ class Appointment {
       ORDER BY a.date DESC, a.time DESC, a.id DESC
     `;
 
-    return findPage({ sql, count: 'SELECT COUNT(*) AS total FROM appointments' }, page);
+    return findRowsPage({ sql, count: 'SELECT COUNT(*) AS total FROM appointments' }, page);
   }
 
   /**
@@ -87,17 +128,17 @@ class Appointment {
    * @returns {Object} Dados do agendamento ou null
    */
   static async findById(id, db = pool) {
-    const [rows] = await db.query(`
+    const [appointment] = await findRows(`
       SELECT a.*, u.name as user_name, u.email as user_email,
-              b.name as barber_name, s.name as service_name, s.duration as service_duration
+              b.name as barber_name, ${Appointment.SERVICES}
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN users b ON a.barber_id = b.id
       LEFT JOIN services s ON a.service_id = s.id
       WHERE a.id = ?
-    `, [id]);
+    `, [id], db);
 
-    return rows.length > 0 ? rows[0] : null;
+    return appointment || null;
   }
 
   /**
@@ -109,7 +150,7 @@ class Appointment {
   static findByUserId(userId, page) {
     const where = 'WHERE a.user_id = ? AND (a.hidden_from_history IS NULL OR a.hidden_from_history = 0)';
     const sql = `
-      SELECT a.*, b.name as barber_name, s.name as service_name, s.duration
+      SELECT a.*, b.name as barber_name, ${Appointment.SERVICES}, ${Appointment.DURATION} AS duration
       FROM appointments a
       LEFT JOIN users b ON a.barber_id = b.id
       LEFT JOIN services s ON a.service_id = s.id
@@ -117,7 +158,7 @@ class Appointment {
       ORDER BY a.date DESC, a.time DESC, a.id DESC
     `;
 
-    return findPage({ sql, count: `SELECT COUNT(*) AS total FROM appointments a ${where}`, params: [userId] }, page);
+    return findRowsPage({ sql, count: `SELECT COUNT(*) AS total FROM appointments a ${where}`, params: [userId] }, page);
   }
 
   /**
@@ -125,14 +166,12 @@ class Appointment {
    * @param {Number} barberId - ID do barbeiro
    * @returns {Array} Lista de agendamentos do barbeiro
    */
-  static async findByBarberId(barberId) {
-    const [rows] = await pool.query(`
+  static findByBarberId(barberId) {
+    return findRows(`
       ${Appointment.SELECT_FOR_BARBER}
       WHERE a.barber_id = ?
       ORDER BY a.date DESC, a.time DESC
     `, [barberId]);
-
-    return rows;
   }
 
   /** O que summarizeBilling precisa dos agendamentos de um dia, de todos os barbeiros. */
@@ -146,14 +185,12 @@ class Appointment {
   }
 
   /** Agendamentos não cancelados de um barbeiro num dia. */
-  static async findBarberDay(barberId, date) {
-    const [rows] = await pool.query(`
+  static findBarberDay(barberId, date) {
+    return findRows(`
       ${Appointment.SELECT_FOR_BARBER}
       WHERE a.barber_id = ? AND a.date = ? AND a.status <> 'cancelled'
       ORDER BY a.time DESC
     `, [barberId, date]);
-
-    return rows;
   }
 
   /**
@@ -163,16 +200,14 @@ class Appointment {
    * @param {Number} limit - Quantos trazer
    * @returns {Array} Do primeiro a acontecer ao último
    */
-  static async findNextOfBarber(barberId, { date, time }, limit) {
-    const [rows] = await pool.query(`
+  static findNextOfBarber(barberId, { date, time }, limit) {
+    return findRows(`
       ${Appointment.SELECT_FOR_BARBER}
       WHERE a.barber_id = ? AND a.status <> 'cancelled'
         AND (a.date > ? OR (a.date = ? AND a.time >= ?))
       ORDER BY a.date ASC, a.time ASC
       LIMIT ?
     `, [barberId, date, date, time, limit]);
-
-    return rows;
   }
 
   /** Agendamentos marcados de um cliente que ainda não começaram, a partir de { date, time }. */
@@ -217,15 +252,13 @@ class Appointment {
    * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Array} Lista de { id, start_time, end_time }
    */
-  static async findBusyPeriods(barberId, date, db = pool) {
-    const [rows] = await db.query(`
-      SELECT a.id, a.time AS start_time, ${Appointment.END_TIME} AS end_time
-      FROM appointments a
-      JOIN services s ON a.service_id = s.id
-      WHERE a.barber_id = ? AND a.date = ? AND a.status IN ('pending', 'confirmed', 'completed')
-    `, [barberId, date]);
+  static findBusyPeriods(barberId, date, db = pool) {
+    return findBusy('barber_id', barberId, date, db);
+  }
 
-    return rows;
+  /** O mesmo, para a agenda de um cliente, com qualquer barbeiro. */
+  static findClientBusyPeriods(userId, date, db = pool) {
+    return findBusy('user_id', userId, date, db);
   }
 
   /**
@@ -233,10 +266,10 @@ class Appointment {
    * @param {String} date - Data no formato YYYY-MM-DD
    * @returns {Array} Lista de agendamentos na data
    */
-  static async findByDate(date) {
-    const [rows] = await pool.query(`
+  static findByDate(date) {
+    return findRows(`
       SELECT a.*, u.name as user_name, u.email as user_email,
-              b.name as barber_name, s.name as service_name
+              b.name as barber_name, ${Appointment.SERVICES}
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN users b ON a.barber_id = b.id
@@ -244,28 +277,6 @@ class Appointment {
       WHERE a.date = ?
       ORDER BY a.time ASC
     `, [date]);
-
-    return rows;
-  }
-
-  /**
-   * Buscar agendamentos de um usuário em uma data específica
-   * @param {Number} userId - ID do usuário
-   * @param {String} date - Data no formato YYYY-MM-DD
-   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
-   * @returns {Array} Lista de agendamentos do usuário na data
-   */
-  static async findByUserAndDate(userId, date, db = pool) {
-    const [rows] = await db.query(`
-      SELECT a.*, b.name as barber_name, s.name as service_name
-      FROM appointments a
-      LEFT JOIN users b ON a.barber_id = b.id
-      LEFT JOIN services s ON a.service_id = s.id
-      WHERE a.user_id = ? AND a.date = ?
-      ORDER BY a.time ASC
-    `, [userId, date]);
-
-    return rows;
   }
 
   /**
@@ -275,8 +286,8 @@ class Appointment {
    * @returns {Object} { past: [], future: [] } agendamentos organizados por tipo
    */
   static async findPastAndFutureByUserId(userId) {
-    const [rows] = await pool.query(`
-      SELECT a.*, b.name as barber_name, s.name as service_name
+    const rows = await findRows(`
+      SELECT a.*, b.name as barber_name, ${Appointment.SERVICES}
       FROM appointments a
       LEFT JOIN users b ON a.barber_id = b.id
       LEFT JOIN services s ON a.service_id = s.id
@@ -396,30 +407,28 @@ class Appointment {
     return result.affectedRows > 0;
   }
 
-  static async findByBarberAndDate(barberId, date) {
-    const [rows] = await pool.query(`
+  static findByBarberAndDate(barberId, date) {
+    return findRows(`
       SELECT a.*, s.price as service_price, u.name as user_name, u.phone as user_phone, u.email as user_email,
-             s.name as service_name, s.duration as service_duration
+             ${Appointment.SERVICES}
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN services s ON a.service_id = s.id
       WHERE a.barber_id = ? AND a.date = ? AND a.status = 'confirmed'
       ORDER BY a.time ASC
     `, [barberId, date]);
-    return rows;
   }
 
-  static async findByBarberDateRange(barberId, startDate, endDate) {
-    const [rows] = await pool.query(`
+  static findByBarberDateRange(barberId, startDate, endDate) {
+    return findRows(`
       SELECT a.*, s.price as service_price, u.name as user_name, u.phone as user_phone, u.email as user_email,
-             s.name as service_name, s.duration as service_duration
+             ${Appointment.SERVICES}
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN services s ON a.service_id = s.id
       WHERE a.barber_id = ? AND a.date BETWEEN ? AND ? AND a.status = 'confirmed'
       ORDER BY a.date ASC, a.time ASC
     `, [barberId, startDate, endDate]);
-    return rows;
   }
 }
 

@@ -1,12 +1,14 @@
 const pool = require('../database');
+const Appointment = require('./Appointment');
+const Waitlist = require('./Waitlist');
 
 /** Os dados que identificam uma pessoa, em todas as tabelas que os guardam. */
 class PersonalData {
   /** Tudo o que há sobre a pessoa além do perfil, inclusive o que ela tirou do histórico. */
   static async collect(userId) {
     const [appointments] = await pool.query(`
-      SELECT a.id, a.date, TIME_FORMAT(a.time, '%H:%i') AS time, b.name AS barber, s.name AS service,
-             a.price, a.status, a.created_at AS createdAt
+      SELECT a.id, a.date, TIME_FORMAT(a.time, '%H:%i') AS time, b.name AS barber,
+             ${Appointment.SERVICE_NAMES} AS service, a.price, a.status, a.created_at AS createdAt
       FROM appointments a
       LEFT JOIN users b ON b.id = a.barber_id
       LEFT JOIN services s ON s.id = a.service_id
@@ -14,8 +16,8 @@ class PersonalData {
       ORDER BY a.date, a.time, a.id
     `, [userId]);
     const [waitlist] = await pool.query(`
-      SELECT w.id, w.date, TIME_FORMAT(w.time, '%H:%i') AS time, b.name AS barber, s.name AS service,
-             w.status, w.created_at AS createdAt
+      SELECT w.id, w.date, TIME_FORMAT(w.time, '%H:%i') AS time, b.name AS barber,
+             ${Waitlist.SERVICE_NAMES} AS service, w.status, w.created_at AS createdAt
       FROM waitlist_entries w
       LEFT JOIN users b ON b.id = w.barber_id
       LEFT JOIN services s ON s.id = w.service_id
