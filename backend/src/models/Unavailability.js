@@ -57,7 +57,7 @@ class Unavailability {
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN services s ON a.service_id = s.id
-      WHERE a.barber_id = ? AND a.status IN ('confirmed', 'completed')
+      WHERE a.barber_id = ? AND a.status IN ('pending', 'confirmed')
         AND a.date BETWEEN ? AND ?
         AND a.time < TIME(?) AND ${Appointment.END_TIME} > TIME(?)
     `, [barberId, startDate, endDate, toTime(end), toTime(start)]);

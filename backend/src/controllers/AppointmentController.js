@@ -1,9 +1,6 @@
 const Appointment = require('../models/Appointment');
-const Waitlist = require('../models/Waitlist');
-const Notification = require('../models/Notification');
 const AppointmentService = require('../services/AppointmentService');
 const AvailabilityService = require('../services/AvailabilityService');
-const { withAgenda } = require('../services/withAgenda');
 const AppError = require('../utils/AppError');
 const { isDate, isId } = require('../utils/validation');
 const { handleError } = require('../utils/errorHandler')
@@ -15,6 +12,9 @@ const findDay = (barberId, date) => {
   }
   return AvailabilityService.getDay(barberId, date);
 };
+
+/** Quem está fazendo o pedido, para as regras de permissão do serviço. */
+const actorOf = (req) => ({ id: req.userId, role: req.userRole });
 
 class AppointmentController {
 /**
@@ -137,26 +137,8 @@ class AppointmentController {
 
   static async updateStatus(req, res) {
     try {
-      if (!req.userId || !req.userRole) return res.status(401).json({ success: false, message: 'Usuário não autenticado' });
-      if (!['admin', 'barber'].includes(req.userRole)) {
-        return res.status(403).json({ success: false, message: 'Acesso negado' });
-      }
-
-      const { id } = req.params;
       const { status } = req.body;
-
-      const validStatuses = ['pending', 'confirmed', 'completed', 'cancelled'];
-      if (!validStatuses.includes(status)) {
-        return res.status(400).json({ success: false, message: 'Status inválido.' });
-      }
-
-      const existing = await Appointment.findById(id);
-      if (!existing) return res.status(404).json({ success: false, message: 'Agendamento não encontrado' });
-      if (req.userRole === 'barber' && String(existing.barber_id) !== String(req.userId)) {
-        return res.status(403).json({ success: false, message: 'Barbeiro só pode alterar agendamentos da própria agenda' });
-      }
-
-      const appointment = await Appointment.updateStatus(id, status);
+      const appointment = await AppointmentService.changeStatus(req.params.id, status, actorOf(req));
       res.json({ success: true, data: appointment });
     } catch (error) {
       handleError(res, error, 'Erro ao atualizar status');
@@ -165,19 +147,7 @@ class AppointmentController {
 
   static async confirm(req, res) {
     try {
-      if (!req.userId || !req.userRole) return res.status(401).json({ success: false, message: 'Usuário não autenticado' });
-      if (!['admin', 'barber'].includes(req.userRole)) {
-        return res.status(403).json({ success: false, message: 'Acesso negado' });
-      }
-
-      const { id } = req.params;
-      const existing = await Appointment.findById(id);
-      if (!existing) return res.status(404).json({ success: false, message: 'Agendamento não encontrado' });
-      if (req.userRole === 'barber' && String(existing.barber_id) !== String(req.userId)) {
-        return res.status(403).json({ success: false, message: 'Barbeiro só pode confirmar agendamentos da própria agenda' });
-      }
-
-      const appointment = await Appointment.updateStatus(id, 'confirmed');
+      const appointment = await AppointmentService.changeStatus(req.params.id, 'confirmed', actorOf(req));
       res.json({ success: true, data: appointment });
     } catch (error) {
       handleError(res, error, 'Erro ao confirmar agendamento');
@@ -186,77 +156,20 @@ class AppointmentController {
 
   static async cancel(req, res) {
     try {
-      if (!req.userId || !req.userRole) return res.status(401).json({ success: false, message: 'Usuário não autenticado' });
-
-      const { id } = req.params;
-      const appointment = await Appointment.findById(id);
-      if (!appointment) return res.status(404).json({ success: false, message: 'Agendamento não encontrado' });
-
-      const isOwner = String(appointment.user_id) === String(req.userId);
-      const isAssignedBarber = req.userRole === 'barber' && String(appointment.barber_id) === String(req.userId);
-      const isAdmin = req.userRole === 'admin';
-      if (!isOwner && !isAssignedBarber && !isAdmin) {
-        return res.status(403).json({ success: false, message: 'Você só pode cancelar seus próprios agendamentos' });
-      }
-
-      if (appointment.status !== 'confirmed' && appointment.status !== 'pending') {
-        return res.status(409).json({ success: false, message: 'Este agendamento não pode ser cancelado.' });
-      }
-
-      let dateStr = appointment.date;
-      if (appointment.date instanceof Date) {
-        dateStr = appointment.date.toISOString().split('T')[0];
-      }
-      
-      const appointmentDateTime = new Date(`${dateStr}T${appointment.time}`);
-      const hoursUntilAppointment = (appointmentDateTime - new Date()) / (1000 * 60 * 60);
-
-      // Verifica se o agendamento já passou (horas negativas ou zero)
-      if (hoursUntilAppointment <= 0) {
-        return res.status(400).json({ success: false, message: 'Este agendamento já passou e não pode ser cancelado.' });
-      }
-
-      // Verifica as 24 horas de antecedência
-      if (hoursUntilAppointment < 24) {
-        return res.status(409).json({ success: false, message: 'Não é possível cancelar com menos de 24 horas de antecedência.' });
-      }
-
-      const appointmentTime = typeof appointment.time === 'string'
-        ? appointment.time.substring(0, 5)
-        : `${String(appointment.time.getHours()).padStart(2, '0')}:${String(appointment.time.getMinutes()).padStart(2, '0')}`;
-
-      const canceledAppointment = await withAgenda([appointment.barber_id], async (connection) => {
-        // Outro pedido pode ter mudado o agendamento enquanto este esperava a vez
-        const current = await Appointment.findById(id, connection);
-        if (!['pending', 'confirmed'].includes(current?.status)) {
-          throw new AppError(409, 'INVALID_STATUS', 'Este agendamento não pode ser cancelado.');
-        }
-
-        const canceled = await Appointment.updateStatus(id, 'cancelled', connection);
-
-        // Notificar o próximo na fila de espera para este slot
-        const nextInQueue = await Waitlist.getFirstWaiting(appointment.barber_id, dateStr, appointmentTime, connection);
-        if (nextInQueue) {
-          const timeoutMinutes = parseInt(process.env.WAITLIST_TIMEOUT_MINUTES) || 15;
-          await Waitlist.notifyEntry(nextInQueue.id, connection);
-          await Notification.create({
-            userId: nextInQueue.user_id,
-            barberId: appointment.barber_id,
-            type: 'waitlist_notified',
-            channel: 'push',
-            title: 'Sua vez na fila de espera!',
-            message: `Uma vaga abriu para as ${appointmentTime} do dia ${dateStr}. Você tem ${timeoutMinutes} minutos para confirmar ou recusar.`,
-            relatedAppointmentId: null,
-            status: 'unread'
-          }, connection);
-        }
-
-        return canceled;
-      });
-
-      res.json({ success: true, message: 'Agendamento cancelado com sucesso.', data: canceledAppointment });
+      const appointment = await AppointmentService.cancel(req.params.id, actorOf(req));
+      res.json({ success: true, message: 'Agendamento cancelado com sucesso.', data: appointment });
     } catch (error) {
       handleError(res, error, 'Erro ao cancelar agendamento');
+    }
+  }
+
+  static async reschedule(req, res) {
+    try {
+      const { date, time } = req.body;
+      const appointment = await AppointmentService.reschedule(req.params.id, { date, time }, actorOf(req));
+      res.json({ success: true, data: appointment });
+    } catch (error) {
+      handleError(res, error, 'Erro ao remarcar agendamento');
     }
   }
 

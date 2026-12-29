@@ -31,12 +31,13 @@ async function loadDay(barberId, date, db) {
   };
 }
 
-function statusOf(day, start, duration, ignoreOfferId) {
+function statusOf(day, start, duration, { ignoreOfferId, ignoreAppointmentId } = {}) {
   const clashes = (period) => overlaps(start, start + duration, period.start, period.end);
+  const taken = (periods, ignoredId) => periods.some((period) => period.id !== ignoredId && clashes(period));
 
   if (day.blocks.some(clashes)) return 'blocked';
-  if (day.appointments.some(clashes)) return 'occupied';
-  return day.offers.some((offer) => offer.id !== ignoreOfferId && clashes(offer)) ? 'occupied' : 'available';
+  if (taken(day.appointments, ignoreAppointmentId) || taken(day.offers, ignoreOfferId)) return 'occupied';
+  return 'available';
 }
 
 /**
@@ -64,14 +65,15 @@ class AvailabilityService {
   }
 
   /**
-   * Situação de um horário específico
+   * Situação de um horário específico. ignoreOfferId e ignoreAppointmentId deixam de fora a
+   * oferta que está sendo aceita e o agendamento que está mudando de horário
    * @returns {String} available, occupied, blocked ou closed (fora dos horários de atendimento)
    */
-  static async getStatus({ barberId, date, time, duration, ignoreOfferId }, db) {
+  static async getStatus({ barberId, date, time, duration, ...ignored }, db) {
     const day = await loadDay(barberId, date, db);
     const start = toMinutes(time);
 
-    return day.slots.includes(start) ? statusOf(day, start, duration, ignoreOfferId) : 'closed';
+    return day.slots.includes(start) ? statusOf(day, start, duration, ignored) : 'closed';
   }
 
   /** Recusa o horário que não estiver livre. */

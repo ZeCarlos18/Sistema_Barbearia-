@@ -21,13 +21,33 @@ async function ensureUniqueActiveSlot(db) {
   `);
 }
 
+/** Liga a notificação à oferta da fila de espera que ela anuncia. */
+async function ensureNotificationWaitlistEntry(db) {
+  const [columns] = await db.query("SHOW COLUMNS FROM notifications LIKE 'waitlist_entry_id'");
+  if (columns.length > 0) return;
+
+  await db.query('ALTER TABLE notifications ADD COLUMN waitlist_entry_id INT NULL DEFAULT NULL');
+}
+
+/**
+ * Aceita o status de falta nos bancos criados antes dele. Muda uma coluna em uso, por isso só roda
+ * no `npm run setup`, e não na partida do servidor.
+ */
+async function ensureNoShowStatus(db) {
+  await db.query(`
+    ALTER TABLE appointments
+      MODIFY COLUMN status
+        ENUM('pending', 'confirmed', 'completed', 'cancelled', 'no_show') DEFAULT 'pending'
+  `);
+}
+
 /**
  * Acrescenta ao banco o que o código espera encontrar. Não altera nenhum registro e não faz nada
  * no que já existe. Se um passo falhar, avisa e segue para os outros.
  * @param {Object} db - Pool ou conexão
  */
 async function prepareDatabase(db) {
-  for (const step of [ensureAppointmentEndTime, ensureUniqueActiveSlot]) {
+  for (const step of [ensureAppointmentEndTime, ensureUniqueActiveSlot, ensureNotificationWaitlistEntry]) {
     try {
       await step(db);
     } catch (error) {
@@ -38,4 +58,4 @@ async function prepareDatabase(db) {
   }
 }
 
-module.exports = { prepareDatabase };
+module.exports = { ensureNoShowStatus, prepareDatabase };

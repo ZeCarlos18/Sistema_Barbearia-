@@ -20,6 +20,7 @@ router.get('/:id', authenticate, AppointmentController.findById);
 router.put('/:id/status', authenticate, AppointmentController.updateStatus);
 router.post('/:id/confirm', authenticate, AppointmentController.confirm);
 router.put('/:id/cancel', authenticate, AppointmentController.cancel);
+router.patch('/:id/reschedule', authenticate, AppointmentController.reschedule);
 router.delete('/:id/history', authenticate, AppointmentController.deleteFromHistory);
 // Exclusão definitiva do registro: apenas admin (o fluxo normal é cancelar, não apagar)
 router.delete('/:id', authenticate, requireAdmin, AppointmentController.delete);

@@ -1,7 +1,7 @@
 const mysql = require('mysql2/promise');
 require('dotenv').config();
 const { buildMysqlConfig } = require('./utils/mysqlConfig');
-const { prepareDatabase } = require('./utils/schema');
+const { ensureNoShowStatus, prepareDatabase } = require('./utils/schema');
 
 /**
  * Script para inicializar o banco de dados
@@ -133,7 +133,7 @@ async function setupDatabase() {
         date DATE NOT NULL,
         time TIME NOT NULL,
         end_time TIME NULL DEFAULT NULL COMMENT 'Fim do atendimento, pela duração do serviço',
-        status ENUM('pending', 'confirmed', 'completed', 'cancelled') DEFAULT 'pending',
+        status ENUM('pending', 'confirmed', 'completed', 'cancelled', 'no_show') DEFAULT 'pending',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_date (date),
@@ -147,7 +147,7 @@ async function setupDatabase() {
     `);
     console.log('✅ Tabela "appointments" criada/verificada');
 
-    await prepareDatabase(connection);
+    await ensureNoShowStatus(connection);
 
     // hidden_from_history (RF28): permite ocultar um corte do histórico do usuário
     // sem apagar o registro administrativo do agendamento.
@@ -198,6 +198,7 @@ async function setupDatabase() {
         title VARCHAR(255) NOT NULL,
         message TEXT NOT NULL,
         related_appointment_id INT,
+        waitlist_entry_id INT NULL DEFAULT NULL COMMENT 'Oferta da fila de espera anunciada',
         status ENUM('unread', 'read') DEFAULT 'unread',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -209,6 +210,8 @@ async function setupDatabase() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
     console.log('✅ Tabela "notifications" criada/verificada');
+
+    await prepareDatabase(connection);
 
     //await connection.query(`ALTER TABLE notifications ADD COLUMN IF NOT EXISTS channel VARCHAR(50) NOT NULL DEFAULT 'push'`);
 

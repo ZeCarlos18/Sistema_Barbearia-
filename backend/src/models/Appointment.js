@@ -69,7 +69,7 @@ class Appointment {
   static async findById(id, db = pool) {
     const [rows] = await db.query(`
       SELECT a.*, u.name as user_name, u.email as user_email,
-              b.name as barber_name, s.name as service_name
+              b.name as barber_name, s.name as service_name, s.duration as service_duration
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN users b ON a.barber_id = b.id
@@ -143,11 +143,11 @@ class Appointment {
    * @param {Number} barberId - ID do barbeiro
    * @param {String} date - Data no formato YYYY-MM-DD
    * @param {Object} db - Conexão da transação em andamento (padrão: pool)
-   * @returns {Array} Lista de { start_time, end_time }
+   * @returns {Array} Lista de { id, start_time, end_time }
    */
   static async findBusyPeriods(barberId, date, db = pool) {
     const [rows] = await db.query(`
-      SELECT a.time AS start_time, ${Appointment.END_TIME} AS end_time
+      SELECT a.id, a.time AS start_time, ${Appointment.END_TIME} AS end_time
       FROM appointments a
       JOIN services s ON a.service_id = s.id
       WHERE a.barber_id = ? AND a.date = ? AND a.status IN ('pending', 'confirmed', 'completed')
@@ -209,7 +209,7 @@ class Appointment {
       LEFT JOIN users b ON a.barber_id = b.id
       LEFT JOIN services s ON a.service_id = s.id
       WHERE a.user_id = ?
-        AND a.status IN ('confirmed', 'completed', 'cancelled')
+        AND a.status IN ('confirmed', 'completed', 'cancelled', 'no_show')
         AND (a.hidden_from_history IS NULL OR a.hidden_from_history = 0)
       ORDER BY a.date ASC, a.time ASC
     `, [userId]);
@@ -258,12 +258,41 @@ class Appointment {
   }
 
   /**
-   * Cancelar agendamento
+   * Mudar a data e a hora de um agendamento
    * @param {Number} id - ID do agendamento
-   * @returns {Boolean} True se cancelado com sucesso
+   * @param {Object} period - {date, time, endTime}
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
+   * @returns {Object} Dados do agendamento atualizado
    */
-  static async cancel(id) {
-    return await this.updateStatus(id, 'cancelled');
+  static async reschedule(id, { date, time, endTime }, db = pool) {
+    await db.query(
+      'UPDATE appointments SET date = ?, time = ?, end_time = ?, updated_at = NOW() WHERE id = ?',
+      [date, time, endTime, id]
+    ).catch(rejectTakenSlot);
+
+    return this.findById(id, db);
+  }
+
+  /** Diz se o banco já aceita o status de falta (no_show). */
+  static async supportsNoShow() {
+    const [[column]] = await pool.query("SHOW COLUMNS FROM appointments LIKE 'status'");
+    return column.Type.includes("'no_show'");
+  }
+
+  /**
+   * Concluir os agendamentos confirmados que terminaram até um momento
+   * @param {String} limit - Data e hora no formato YYYY-MM-DD HH:MM:SS
+   * @returns {Number} Quantos foram concluídos
+   */
+  static async completeFinishedBefore(limit) {
+    const [result] = await pool.query(`
+      UPDATE appointments a
+      JOIN services s ON a.service_id = s.id
+      SET a.status = 'completed', a.updated_at = NOW()
+      WHERE a.status = 'confirmed' AND ADDTIME(TIMESTAMP(a.date), ${Appointment.END_TIME}) <= ?
+    `, [limit]);
+
+    return result.affectedRows;
   }
 
   /**

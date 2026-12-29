@@ -1,6 +1,7 @@
 const Appointment = require('../models/Appointment');
 const Notification = require('../models/Notification');
 const ReminderSetting = require('../models/ReminderSetting');
+const { toDateTime } = require('../utils/scheduleHelper');
 
 class ReminderService {
   static parseDateTime(dateValue, timeValue) {
@@ -42,8 +43,8 @@ class ReminderService {
       const lookAhead = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
       const appointments = await Appointment.findConfirmedBetween(
-        this.toMySQLDateTime(now),
-        this.toMySQLDateTime(lookAhead)
+        toDateTime(now),
+        toDateTime(lookAhead)
       );
 
       for (const appointment of appointments) {
@@ -97,16 +98,6 @@ class ReminderService {
 
   static sendPush(userId, title, message) {
     console.log(`📲 [REMINDER PUSH] Para usuário ${userId} | Título: ${title} | Mensagem: ${message}`);
-  }
-
-  static toMySQLDateTime(date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    const seconds = String(date.getSeconds()).padStart(2, '0');
-    return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
   }
 
   static startScheduler() {

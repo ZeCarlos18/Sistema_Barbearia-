@@ -30,7 +30,8 @@ class BarberController {
         return aptDate.getTime() === today.getTime() && apt.status !== 'cancelled';
       });
 
-      const dailyProfit = todayAppointments.reduce((total, appointment) => {
+      const expectedAppointments = todayAppointments.filter(apt => apt.status !== 'no_show');
+      const dailyProfit = expectedAppointments.reduce((total, appointment) => {
         const rawValue = appointment.service_price ?? appointment.price ?? 0;
         const numericValue = Number(rawValue);
         return total + (Number.isFinite(numericValue) ? numericValue : 0);
