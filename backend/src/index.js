@@ -148,15 +148,19 @@ const startServer = () => app.listen(PORT, () => {
   JobService.start();
 });
 
-// O banco precisa estar pronto antes do primeiro pedido
-migrate(['boot'])
-  .then(({ pending }) => {
-    if (pending.length > 0) {
-      console.log(`ℹ️  Migrações à espera de backup e de \`npm run setup\`: ${pending.join(', ')}`);
-    }
-    startServer();
-  })
-  .catch((error) => {
-    console.error('❌ O banco não pôde ser preparado:', error.message || error.code);
-    process.exit(1);
-  });
+// Os testes importam a API sem iniciar o servidor. O banco precisa estar pronto antes do primeiro pedido
+if (require.main === module) {
+  migrate(['boot'])
+    .then(({ pending }) => {
+      if (pending.length > 0) {
+        console.log(`ℹ️  Migrações à espera de backup e de \`npm run setup\`: ${pending.join(', ')}`);
+      }
+      startServer();
+    })
+    .catch((error) => {
+      console.error('❌ O banco não pôde ser preparado:', error.message || error.code);
+      process.exit(1);
+    });
+}
+
+module.exports = app;
