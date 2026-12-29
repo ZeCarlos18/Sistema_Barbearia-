@@ -407,6 +407,7 @@ class Appointment {
     return result.affectedRows > 0;
   }
 
+  /** A agenda do barbeiro num dia, com o que já foi encerrado e sem os cancelados. */
   static findByBarberAndDate(barberId, date) {
     return findRows(`
       SELECT a.*, s.price as service_price, u.name as user_name, u.phone as user_phone, u.email as user_email,
@@ -414,7 +415,7 @@ class Appointment {
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN services s ON a.service_id = s.id
-      WHERE a.barber_id = ? AND a.date = ? AND a.status = 'confirmed'
+      WHERE a.barber_id = ? AND a.date = ? AND a.status <> 'cancelled'
       ORDER BY a.time ASC
     `, [barberId, date]);
   }

@@ -49,4 +49,15 @@ describe('Respostas e painéis', () => {
     const { billedToday, forecastToday } = data.appointments.statistics;
     assert.deepEqual([billedToday, forecastToday], [32.5, 65]);
   });
+
+  test('a agenda de um dia traz também o que já foi encerrado, menos os cancelados', async () => {
+    const date = dayFromNow(-10);
+    for (const [time, status] of [['13:00', 'no_show'], ['12:00', 'cancelled'], ['11:00', 'completed'], ['10:00', 'confirmed']]) {
+      await insertAppointment({ client, barber, service, date, time, status });
+    }
+
+    const { data } = await call('GET', `/appointments/schedule/${barber.id}/date/${date}`, { as: barber });
+    assert.deepEqual(data.appointments.map(({ status }) => status), ['confirmed', 'completed', 'no_show']);
+    assert.equal(data.scheduledAppointments, 3);
+  });
 });
