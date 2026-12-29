@@ -1,63 +1,53 @@
-import { apiFetch } from './apiClient';
+import { apiFetch, sendJson } from './apiClient';
+import { FEATURES, isEnabled } from '../config/features';
+import { clearSession, getStoredUser, saveSession } from '../utils/session';
 
 export function login(credentials) {
-  return apiFetch('/api/auth/login', {
-    method: 'POST',
-    body: JSON.stringify(credentials)
-  });
+  return sendJson('/api/auth/login', 'POST', credentials);
 }
 
-export function register(userData) {
-  return apiFetch('/api/auth/register', {
-    method: 'POST',
-    body: JSON.stringify(userData)
-  });
+export function register(data) {
+  return sendJson('/api/auth/register', 'POST', data);
 }
 
+/**
+ * Com token, a sessão local termina mesmo que o servidor não responda. Com cookie, só o
+ * servidor consegue apagá-lo: a falha sobe para a tela não dizer que a pessoa saiu.
+ */
 export async function logout() {
   try {
-    await apiFetch('/api/auth/logout', { method: 'POST' });
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    sessionStorage.removeItem('token');
-    sessionStorage.removeItem('user');
-    return { success: true };
+    await sendJson('/api/auth/logout', 'POST');
   } catch (error) {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    sessionStorage.removeItem('token');
-    sessionStorage.removeItem('user');
-    throw error;
+    if (isEnabled(FEATURES.cookieSession) && error.status !== 401) throw error;
   }
+  clearSession();
 }
 
-/**
- * Solicita o envio do link de recuperação para o e-mail informado.
- * A API sempre responde com sucesso, exista o e-mail ou não.
- */
+/** Ao abrir o site com sessão por cookie, pergunta à API quem está logado. */
+export async function restoreSession() {
+  let payload;
+  try {
+    payload = await apiFetch('/api/users/profile', { anonymousOk: true });
+  } catch (error) {
+    if (error.status !== 401) throw error;
+    return;
+  }
+  // Se a pessoa entrou enquanto a resposta vinha, vale quem acabou de entrar.
+  if (!getStoredUser()) saveSession({ user: payload.data || payload.user });
+}
+
 export function requestPasswordReset(email) {
-  return apiFetch('/api/auth/forgot-password', {
-    method: 'POST',
-    body: JSON.stringify({ email })
-  });
+  return sendJson('/api/auth/forgot-password', 'POST', { email });
 }
 
-/**
- * Verifica se o token vindo do link do e-mail ainda é válido.
- */
 export function validateResetToken(token) {
-  return apiFetch(`/api/auth/reset-password/${encodeURIComponent(token)}`, {
-    method: 'GET'
-  });
+  return apiFetch(`/api/auth/reset-password/${encodeURIComponent(token)}`);
 }
 
-/**
- * Define a nova senha usando o token recebido por e-mail.
- * @param {Object} payload - {token, newPassword, confirmPassword}
- */
-export function resetPassword(payload) {
-  return apiFetch('/api/auth/reset-password', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
+export function confirmEmail(token) {
+  return apiFetch(`/api/auth/confirm-email/${encodeURIComponent(token)}`);
+}
+
+export function resetPassword(data) {
+  return sendJson('/api/auth/reset-password', 'POST', data);
 }

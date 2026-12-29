@@ -1,0 +1,74 @@
+.contacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-16);
+}
+
+.contacts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+
+.sections,
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px;
+}
+
+.schedule {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.schedule li {
+  --cut: 104px;
+
+  display: flex;
+  align-items: center;
+  min-height: 78px;
+  background: var(--paper);
+  mask:
+    radial-gradient(circle 7px at var(--cut) 0, #0000 97%, #000),
+    radial-gradient(circle 7px at var(--cut) 100%, #0000 97%, #000);
+  mask-composite: intersect;
+}
+
+.schedule strong {
+  flex: none;
+  width: var(--cut);
+  font: 800 2.125rem / 1 var(--font-display);
+  text-align: center;
+}
+
+.schedule li > div {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 2px 16px 2px 20px;
+  border-left: var(--divider);
+}
+
+.schedule h3 {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.schedule p {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+@media (min-width: 1024px) {
+  .sections {
+    gap: 36px;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
+    gap: 56px;
+    align-items: start;
+  }
+}

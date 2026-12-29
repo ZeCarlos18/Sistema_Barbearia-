@@ -19,6 +19,7 @@ const waitlistRoutes = require('./routes/waitListRoutes');
 const ReminderService = require('./services/ReminderService');
 const WaitlistExpiryService = require('./services/WaitlistExpiryService');
 const createPasswordResetsTable = require('../scripts/create_password_resets_table');
+const { prepareDatabase } = require('./utils/schema');
 
 const app = express();
 
@@ -111,7 +112,7 @@ app.use((err, req, res, next) => {
 
 // Iniciar servidor
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
+const startServer = () => app.listen(PORT, () => {
   console.log(`🚀 Servidor rodando na porta ${PORT}`);
   console.log(`📝 Teste a conexão: http://localhost:${PORT}/api/test-db`);
   console.log(`🔐 API de Autenticação: http://localhost:${PORT}/api/auth`);
@@ -138,3 +139,6 @@ app.listen(PORT, () => {
     console.error('⚠️  Não foi possível verificar/criar a tabela password_resets:', err.message);
   });
 });
+
+// O banco precisa estar pronto antes do primeiro pedido
+prepareDatabase(db).then(startServer);

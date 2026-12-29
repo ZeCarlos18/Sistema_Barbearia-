@@ -1,29 +1,32 @@
 const pool = require('../database');
-const Service = require('./Service');
+const AppError = require('../utils/AppError');
+const { toMinutes, toTime } = require('../utils/scheduleHelper');
+
+/** O banco recusa dois atendimentos ativos do mesmo barbeiro no mesmo horário. */
+const rejectTakenSlot = (error) => {
+  if (error.code === 'ER_DUP_ENTRY') throw new AppError(409, 'SLOT_TAKEN', 'Este horário já está ocupado.');
+  throw error;
+};
 
 class Appointment {
+  // Fim do atendimento. Os registros anteriores a end_time usam a duração do serviço.
+  static END_TIME = 'COALESCE(a.end_time, ADDTIME(a.time, SEC_TO_TIME(s.duration * 60)))';
+
   /**
    * Criar novo agendamento
-   * @param {Object} appointmentData - Dados do agendamento {userId, barberId, serviceId, date, time}
+   * @param {Object} appointmentData - Dados do agendamento {userId, barberId, service, date, time}
    * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do agendamento criado
    */
   static async create(appointmentData, db = pool) {
-    const { userId, barberId, serviceId, date, time, price: providedPrice } = appointmentData;
-
-    let price = providedPrice;
-    if (price === undefined || price === null) {
-      const service = await Service.findById(serviceId, db);
-      if (!service) {
-        throw new Error('Serviço não encontrado.');
-      }
-      price = service.price;
-    }
+    const { userId, barberId, service, date, time } = appointmentData;
+    const { id: serviceId, price } = service;
+    const endTime = toTime(toMinutes(time) + service.duration);
 
     const [result] = await db.query(
-      "INSERT INTO appointments (user_id, barber_id, service_id, price, date, time, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'confirmed', NOW(), NOW())",
-      [userId, barberId, serviceId, price, date, time]
-    );
+      "INSERT INTO appointments (user_id, barber_id, service_id, price, date, time, end_time, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW(), NOW())",
+      [userId, barberId, serviceId, price, date, time, endTime]
+    ).catch(rejectTakenSlot);
 
     return {
       id: result.insertId,
@@ -33,6 +36,7 @@ class Appointment {
       price,
       date,
       time,
+      endTime,
       status: 'confirmed',
       createdAt: new Date()
     };
@@ -135,37 +139,21 @@ class Appointment {
   }
 
   /**
-   * Buscar horários ocupados por barbeiro em uma data específica
-   * Considera apenas agendamentos confirmados ou completados
+   * Buscar os períodos do dia já tomados por agendamentos de um barbeiro
    * @param {Number} barberId - ID do barbeiro
    * @param {String} date - Data no formato YYYY-MM-DD
-   * @returns {Array} Lista de horários ocupados
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
+   * @returns {Array} Lista de { start_time, end_time }
    */
-  static async getOccupiedTimes(barberId, date) {
-    try {
-      const [rows] = await pool.query(
-        "SELECT time FROM appointments WHERE barber_id = ? AND date = ? AND status IN ('confirmed', 'completed')",
-        [barberId, date]
-      );
+  static async findBusyPeriods(barberId, date, db = pool) {
+    const [rows] = await db.query(`
+      SELECT a.time AS start_time, ${Appointment.END_TIME} AS end_time
+      FROM appointments a
+      JOIN services s ON a.service_id = s.id
+      WHERE a.barber_id = ? AND a.date = ? AND a.status IN ('pending', 'confirmed', 'completed')
+    `, [barberId, date]);
 
-      // Normalizar formato do horário 
-      return rows.map(row => {
-        const time = row.time;
-        if (typeof time === 'string') {
-          return time.substring(0, 5); 
-        }
-        // Se for objeto Date do MySQL
-        const hours = String(time.getHours()).padStart(2, '0');
-        const minutes = String(time.getMinutes()).padStart(2, '0');
-        return `${hours}:${minutes}`;
-      });
-    } catch (error) {
-      if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_TABLE_ERROR') {
-        return [];
-      }
-
-      throw error;
-    }
+    return rows;
   }
 
   /**
@@ -192,10 +180,11 @@ class Appointment {
    * Buscar agendamentos de um usuário em uma data específica
    * @param {Number} userId - ID do usuário
    * @param {String} date - Data no formato YYYY-MM-DD
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Array} Lista de agendamentos do usuário na data
    */
-  static async findByUserAndDate(userId, date) {
-    const [rows] = await pool.query(`
+  static async findByUserAndDate(userId, date, db = pool) {
+    const [rows] = await db.query(`
       SELECT a.*, b.name as barber_name, s.name as service_name
       FROM appointments a
       LEFT JOIN users b ON a.barber_id = b.id
@@ -259,7 +248,7 @@ class Appointment {
     const [result] = await db.query(
       'UPDATE appointments SET status = ?, updated_at = NOW() WHERE id = ?',
       [status, id]
-    );
+    ).catch(rejectTakenSlot);
 
     if (result.affectedRows === 0) {
       return null;

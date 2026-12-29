@@ -2,7 +2,20 @@ const Unavailability = require('../models/Unavailability');
 const Notification = require('../models/Notification');
 const Appointment = require('../models/Appointment');
 const { handleError, sendError } = require('../utils/errorHandler');
-const { withTransaction } = require('../utils/withTransaction');
+const { withAgenda } = require('../services/withAgenda');
+const AppError = require('../utils/AppError');
+const { isDate, isId, isTime } = require('../utils/validation');
+
+/** Confere as datas e horas de um bloqueio. Sem hora, ele vale o dia todo. */
+const validatePeriod = ({ startDate, endDate, startTime, endTime }) => {
+  if (!isDate(startDate) || !isDate(endDate) || endDate < startDate) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Informe um período de datas válido.');
+  }
+  if (!startTime && !endTime) return;
+  if (!isTime(startTime) || !isTime(endTime) || endTime < startTime) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Informe um horário de início e um de fim válidos.');
+  }
+};
 
 class UnavailabilityController {
   static async create(req, res) {
@@ -31,20 +44,21 @@ class UnavailabilityController {
         });
       }
 
-      const conflictingAppointments = await Unavailability.findConflictingAppointments(
-        barberId,
-        startDate,
-        endDate,
-        startTime,
-        endTime
-      );
+      validatePeriod({ startDate, endDate, startTime, endTime });
+      if (!isId(barberId)) throw new AppError(400, 'VALIDATION_ERROR', 'Informe um barbeiro válido.');
 
-      const unavailability = await withTransaction(async (connection) => {
-        if (conflictingAppointments.length > 0) {
-          await UnavailabilityController.handleConflictingAppointments(barberId, conflictingAppointments, action, connection);
-        }
+      const { unavailability, affected } = await withAgenda([barberId], async (connection) => {
+        const conflicts = await Unavailability.findConflictingAppointments(
+          barberId,
+          startDate,
+          endDate,
+          startTime,
+          endTime,
+          connection
+        );
+        await UnavailabilityController.handleConflictingAppointments(barberId, conflicts, action, connection);
 
-        return Unavailability.create({
+        const created = await Unavailability.create({
           barberId,
           startDate,
           endDate,
@@ -53,12 +67,14 @@ class UnavailabilityController {
           reason,
           action
         }, connection);
+
+        return { unavailability: created, affected: conflicts.length };
       });
 
       res.status(201).json({
         success: true,
         data: unavailability,
-        affectedAppointments: conflictingAppointments.length
+        affectedAppointments: affected
       });
     } catch (error) {
       handleError(res, error, 'Erro ao criar indisponibilidade:', 'UnavailabilityController');
@@ -121,6 +137,8 @@ class UnavailabilityController {
       if (req.userRole === 'barber' && String(req.userId) !== String(unavailability.barber_id || unavailability.barberId)) {
         return res.status(403).json({ success: false, message: 'Barbeiro só pode alterar sua própria indisponibilidade' });
       }
+
+      validatePeriod({ startDate, endDate, startTime, endTime });
       const updated = await Unavailability.update(id, {
         startDate,
         endDate,
@@ -186,6 +204,8 @@ class UnavailabilityController {
         return res.status(403).json({ success: false, message: 'Barbeiro só pode verificar conflitos da própria agenda' });
       }
 
+      validatePeriod({ startDate, endDate, startTime, endTime });
+
       const conflicts = await Unavailability.findConflictingAppointments(
         barberId,
         startDate,
@@ -241,6 +261,10 @@ class UnavailabilityController {
           success: false,
           message: 'barberId, date e time são obrigatórios'
         });
+      }
+
+      if (!isDate(date) || !isTime(time)) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Data ou horário inválidos.');
       }
 
       const unavailabilities = await Unavailability.findActiveUnavailabilities(barberId, date, time);

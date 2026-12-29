@@ -1,0 +1,440 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+  padding: 0 var(--gutter);
+  border-bottom: 3px dotted var(--ink);
+}
+
+.bar > a:first-child {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  text-decoration: none;
+}
+
+/* Abertura */
+.welcome {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.pitch {
+  padding: 24px var(--gutter) 28px;
+}
+
+.pitch h1 {
+  margin-bottom: 16px;
+  font-size: clamp(3.25rem, 16.5vw, 6rem);
+  line-height: 0.98;
+}
+
+.pitch p {
+  max-width: 58ch;
+}
+
+.pitchActions > a:last-child,
+.formRow a,
+.footer a,
+.note a {
+  font-weight: 700;
+}
+
+.pitchActions {
+  display: grid;
+  gap: 10px;
+}
+
+.pitchActions > a:last-child {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  min-height: var(--target);
+}
+
+.roll {
+  display: flex;
+  margin: 22px calc(var(--gutter) * -1) 26px 0;
+}
+
+.roll li {
+  flex: 1 0 0;
+  min-width: 0;
+  padding: 20px 18px;
+  border-right: 3px dotted var(--line);
+  background: var(--paper);
+  font-size: 0.9375rem;
+  mask:
+    radial-gradient(circle 9px at 100% 0, #0000 97%, #000),
+    radial-gradient(circle 9px at 100% 100%, #0000 97%, #000);
+  mask-composite: intersect;
+}
+
+.roll strong {
+  display: block;
+  margin-bottom: 16px;
+  font: 900 clamp(2.5rem, 17vw, 4rem) / 0.9 var(--font-display);
+}
+
+.roll .yours {
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.roll .past {
+  background: var(--paper-used);
+  color: var(--text-muted);
+}
+
+/* Chegou a vez: o relógio vira para 14:00 e o bilhete branco fica vermelho, uma vez só. */
+.turn,
+.digit {
+  position: relative;
+  display: inline-block;
+}
+
+.digit {
+  clip-path: inset(-0.03em -0.1em);
+}
+
+/* O respiro que a fonte dá entre o 1 e o 4 se perde com os algarismos separados. */
+.digit:first-child {
+  margin-left: 0.016em;
+}
+
+.digit > span:first-child {
+  display: inline-block;
+}
+
+.before {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.digit .before {
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .digit > span {
+    animation: digit-in 0.32s calc(0.65s + var(--order) * 0.07s) cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  }
+
+  .digit > .before {
+    animation-name: digit-out;
+  }
+
+  .turn > span {
+    animation: text-in 0.16s 1.07s ease-out backwards;
+  }
+
+  .turn > .before {
+    animation: text-out 0.12s 0.95s ease-out backwards;
+  }
+
+  .roll .yours,
+  .example > * > * {
+    animation: light-up 0.26s 1s ease-out backwards;
+  }
+
+  .example > * > :last-child {
+    animation-delay: 1.08s;
+    transform-origin: 0 0;
+    transition: transform 0.22s ease-out;
+  }
+
+  .example > * > :last-child::before {
+    animation: light-up-line 0.26s 1.08s ease-out backwards;
+  }
+
+  /* O canhoto se solta no picote quando a pessoa vai criar a conta. */
+  .welcome:has(a[href='/register']:is(:hover, :focus-visible)) .example > * > :last-child {
+    transform: translateY(9px) rotate(2.6deg);
+  }
+}
+
+@keyframes digit-in {
+  from {
+    transform: translateY(130%);
+  }
+}
+
+@keyframes digit-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(-130%);
+  }
+}
+
+@keyframes text-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes text-out {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes light-up {
+  from {
+    background-color: var(--paper);
+    color: var(--ink);
+  }
+}
+
+@keyframes light-up-line {
+  from {
+    /* O --line do papel: dentro do bilhete vermelho ele já vale outra cor. */
+    border-color: #a8becd;
+  }
+}
+
+/* Telas de conta */
+.formArea {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px var(--gutter) 32px;
+}
+
+.lead {
+  margin-top: var(--space-8);
+}
+
+.form {
+  display: grid;
+  gap: 20px;
+  margin-top: 22px;
+}
+
+.formRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-12);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.formRow a,
+.footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.note {
+  font-size: 0.9375rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.today {
+  display: none;
+}
+
+@media (max-width: 479px) {
+  .extra {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (min-width: 1024px) {
+  .bar {
+    height: var(--top-height);
+  }
+
+  .welcome > .bar,
+  .pitch {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--content);
+    margin: 0 auto;
+  }
+
+  .welcome > .bar {
+    max-width: none;
+    padding: 0 max(var(--gutter), (100vw - var(--content)) / 2 + var(--gutter));
+  }
+
+  .bar nav {
+    display: flex;
+    gap: 12px;
+  }
+
+  .pitch {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 28vw, 400px);
+    gap: 64px;
+    align-items: start;
+    padding-top: 52px;
+  }
+
+  .pitch h1 {
+    max-width: 6.1em;
+    margin-bottom: 26px;
+    font-size: clamp(5rem, 9vw, 8.25rem);
+    line-height: 0.94;
+    text-wrap: wrap;
+  }
+
+  .pitch p {
+    font-size: 1.125rem;
+  }
+
+  .pitchActions {
+    display: flex;
+    gap: 26px;
+    align-items: center;
+    margin-top: 26px;
+  }
+
+  .pitchActions > a:first-child {
+    min-height: 58px;
+    padding: 0 34px;
+    font-size: 1.0625rem;
+  }
+
+  .exampleMain {
+    padding: 14px 12px 22px;
+  }
+
+  .exampleStub {
+    padding: 10px 12px 40px;
+  }
+
+  .exampleStub strong {
+    display: block;
+    margin-bottom: 6px;
+    font: 800 var(--text-36) / 1.05 var(--font-display);
+  }
+
+  .roll {
+    margin: 0;
+  }
+
+  .roll li {
+    padding: 16px 16px 18px;
+  }
+
+  .roll strong {
+    margin-bottom: 20px;
+    font-size: clamp(2rem, 2.9vw, 2.625rem);
+    font-weight: 800;
+  }
+
+  .auth {
+    display: grid;
+    min-height: 100dvh;
+    padding: 40px var(--gutter);
+    place-items: center;
+  }
+
+  .authTicket {
+    --title: 4.5rem;
+    --stub: clamp(320px, 33vw, 470px);
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--stub);
+    width: 100%;
+    max-width: 1120px;
+    min-height: 680px;
+    background: var(--paper);
+    mask:
+      radial-gradient(circle 16px at calc(100% - var(--stub)) 0, #0000 97%, #000),
+      radial-gradient(circle 16px at calc(100% - var(--stub)) 100%, #0000 97%, #000);
+    mask-composite: intersect;
+  }
+
+  .panel {
+    padding: 52px 60px 44px;
+  }
+
+  .panel .bar {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .formArea {
+    max-width: none;
+    margin: 0;
+    padding: 32px 0 0;
+  }
+
+  .footer {
+    justify-content: flex-start;
+  }
+
+  .note {
+    text-align: left;
+  }
+
+  .today {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 56px clamp(32px, 3.6vw, 50px);
+    overflow: hidden;
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .today p {
+    margin-top: auto;
+    font-size: 1.125rem;
+    text-wrap: balance;
+  }
+}
+
+/* Página de privacidade */
+.article {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 24px var(--gutter) 48px;
+}
+
+.article h1 {
+  margin-bottom: 24px;
+}
+
+.article h2 {
+  margin: 24px 0 10px;
+  padding-top: 18px;
+  border-top: 3px dotted var(--ink);
+  font: 700 var(--text-28) / 1.1 var(--font-display);
+}
+
+.article p,
+.article li {
+  max-width: 68ch;
+}
+
+.article ul {
+  display: grid;
+  gap: 10px;
+}

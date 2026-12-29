@@ -2,7 +2,7 @@ const User = require('../models/User');
 const Appointment = require('../models/Appointment');
 const Unavailability = require('../models/Unavailability');
 const Service = require('../models/Service');
-const pool = require('../database');
+const Waitlist = require('../models/Waitlist');
 const { handleError } = require('../utils/errorHandler');
 
 class BarberController {
@@ -116,16 +116,8 @@ class BarberController {
         return res.status(400).json({ success: false, message: 'A imagem excede o limite de 2MB.' });
       }
 
-      const conn = await pool.getConnection();
-      try {
-        await conn.query(
-          'UPDATE users SET avatar = ? WHERE id = ? AND role = "barber"',
-          [avatar, id]
-        );
-        return res.json({ success: true, message: 'Avatar atualizado com sucesso' });
-      } finally {
-        conn.release();
-      }
+      await User.updateAvatar(id, avatar);
+      return res.json({ success: true, message: 'Avatar atualizado com sucesso' });
     } catch (error) {
       handleError(res, error, 'Erro ao atualizar avatar:', 'BarberController');
     }
@@ -154,12 +146,7 @@ class BarberController {
         return res.status(403).json({ success: false, message: 'Acesso negado' });
       }
 
-      const conn = await pool.getConnection();
-      try {
-        await conn.query('UPDATE users SET waitlist_priority = ? WHERE id = ?', [priority, id]);
-      } finally {
-        conn.release();
-      }
+      await Waitlist.setBarberPriority(id, priority);
 
       const labels = { arrival_order: 'Ordem de chegada', haircut_count: 'Quantidade de cortes' };
       return res.json({
@@ -181,22 +168,13 @@ class BarberController {
         return res.status(403).json({ success: false, message: 'Acesso negado' });
       }
 
-      const conn = await pool.getConnection();
-      try {
-        const [rows] = await conn.query(
-          'SELECT waitlist_priority FROM users WHERE id = ? AND role = "barber"',
-          [id]
-        );
-        if (!rows.length) {
-          return res.status(404).json({ success: false, message: 'Barbeiro não encontrado' });
-        }
-        return res.json({
-          success: true,
-          data: { barberId: id, priority: rows[0].waitlist_priority || 'arrival_order' }
-        });
-      } finally {
-        conn.release();
+      const barber = await User.findById(id);
+      if (!barber || barber.role !== 'barber') {
+        return res.status(404).json({ success: false, message: 'Barbeiro não encontrado' });
       }
+
+      const priority = await Waitlist.getBarberPriority(id);
+      return res.json({ success: true, data: { barberId: id, priority } });
     } catch (error) {
       handleError(res, error, 'Erro ao buscar prioridade da fila:', 'BarberController');
     }

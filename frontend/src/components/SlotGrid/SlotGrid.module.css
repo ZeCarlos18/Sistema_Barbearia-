@@ -1,0 +1,72 @@
+.frame {
+  container-type: inline-size;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+  gap: 6px;
+}
+
+.slot {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  height: var(--slot-height, 72px);
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-field);
+  background: var(--raised, var(--paper));
+  font: 800 clamp(1.5rem, 9cqi, 2rem) / 1 var(--font-display);
+}
+
+.slot small {
+  margin-top: 3px;
+  font: 600 0.8125rem / 1.2 var(--font);
+}
+
+.slot small::first-letter {
+  text-transform: uppercase;
+}
+
+.slot small span {
+  display: none;
+}
+
+.slot:hover:not(:disabled) {
+  border-color: var(--border);
+}
+
+.slot[aria-pressed='true'] {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.taken {
+  border: 2px dashed var(--text-muted);
+  background: none;
+  color: var(--text-muted);
+}
+
+.taken:disabled {
+  border-color: var(--line);
+}
+
+@container (min-width: 520px) {
+  .grid {
+    gap: 8px;
+  }
+
+  .slot {
+    height: 76px;
+    font-size: 2.25rem;
+  }
+
+  .slot small {
+    font-size: var(--text-14);
+  }
+
+  .slot small span {
+    display: inline;
+  }
+}

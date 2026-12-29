@@ -1,0 +1,39 @@
+.ticket {
+  --text: var(--paper);
+  --focus: var(--paper);
+
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 18px;
+  background: var(--ink);
+  color: var(--text);
+}
+
+.position {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 36px;
+  font: 900 3.875rem / 0.9 var(--font-display);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0 6px 18px;
+  border-left: 3px dotted rgb(255 255 255 / 60%);
+}
+
+.text p {
+  margin-top: var(--space-4);
+  font-size: 0.9375rem;
+}
+
+.large {
+  padding: 20px 22px;
+}
+
+.large .position {
+  font-size: 6rem;
+}

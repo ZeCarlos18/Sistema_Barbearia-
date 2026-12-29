@@ -1,0 +1,149 @@
+.dialog {
+  width: min(480px, 100vw);
+  max-width: none;
+  max-height: 92dvh;
+  margin: auto auto 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+
+  /* Sobre papel branco, o que é destacado usa a cor do fundo da página. */
+  --raised: var(--bg);
+}
+
+.dialog::backdrop {
+  background: rgb(16 36 59 / 72%);
+}
+
+/* Uma janela sobre a outra não escurece a página duas vezes. */
+.dialog:has(dialog[open])::backdrop {
+  background: none;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 92dvh;
+}
+
+.header {
+  display: flex;
+  gap: var(--space-16);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-16) var(--space-12) var(--space-12) var(--space-24);
+}
+
+.header h2 {
+  font: 800 var(--text-32) / 1 var(--font-display);
+}
+
+.body {
+  display: grid;
+  gap: var(--space-16);
+  padding: 0 var(--space-24) var(--space-24);
+  overflow-y: auto;
+}
+
+/* As ações são o canhoto do bilhete: a principal em cima, a volta embaixo. */
+.footer {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0 var(--space-12);
+  padding: var(--space-16) var(--space-12) var(--space-24);
+  padding-bottom: calc(var(--space-24) + env(safe-area-inset-bottom));
+  border-top: var(--divider);
+}
+
+@media (max-width: 767px) {
+  .side {
+    height: 100dvh;
+    max-height: none;
+  }
+
+  .side .panel {
+    max-height: none;
+    min-height: 100%;
+  }
+
+  .side .header {
+    margin-bottom: var(--space-4);
+    background: var(--bg);
+  }
+}
+
+.side .header h2 {
+  font: 900 3.125rem / 1 var(--font-display);
+}
+
+@media (min-width: 768px) {
+  .dialog {
+    margin: auto;
+  }
+
+  .side {
+    width: 470px;
+    height: 100dvh;
+    max-height: none;
+    margin: 0 0 0 auto;
+  }
+
+  .side .panel {
+    max-height: 100dvh;
+  }
+}
+
+/* Celular deitado: a janela inteira rola, porque título e ações fixos não deixariam ver o meio. */
+@media (max-height: 520px) {
+  .dialog {
+    overflow-y: auto;
+  }
+
+  .panel,
+  .side .panel {
+    max-height: none;
+  }
+
+  .header {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--surface);
+  }
+
+  .body {
+    overflow: visible;
+  }
+}
+
+/* A janela entra pelo lado em que fica: de baixo no celular, da direita na lateral. */
+.dialog,
+.dialog::backdrop {
+  transition:
+    transform 0.2s ease-out,
+    background-color 0.2s;
+}
+
+@starting-style {
+  .dialog[open] {
+    transform: translateY(40px);
+  }
+
+  .dialog[open]::backdrop {
+    background: none;
+  }
+}
+
+@media (min-width: 768px) {
+  @starting-style {
+    .dialog[open] {
+      transform: translateY(16px);
+    }
+
+    .side[open] {
+      transform: translateX(60px);
+    }
+  }
+}

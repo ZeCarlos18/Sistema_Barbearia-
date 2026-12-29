@@ -1,19 +1,18 @@
-import { apiFetch } from './apiClient';
+import { apiFetch, fetchPage, sendJson } from './apiClient';
 
-export async function getMyNotifications() {
-  const payload = await apiFetch('/api/notifications');
-  return payload.data || [];
+export function getNotifications(page) {
+  return fetchPage('/api/notifications', page);
 }
 
 export async function getUnreadCount() {
   const payload = await apiFetch('/api/notifications/unread');
-  return payload.unreadCount || 0;
+  return payload.unreadCount ?? payload.data?.length ?? 0;
 }
 
-export async function markNotificationAsRead(id) {
-  return await apiFetch(`/api/notifications/${id}/read`, { method: 'PUT' });
+export function markNotificationAsRead(id) {
+  return sendJson(`/api/notifications/${id}/read`, 'PUT');
 }
 
-export async function deleteNotification(id) {
-  return await apiFetch(`/api/notifications/${id}`, { method: 'DELETE' });
+export function deleteNotification(id) {
+  return sendJson(`/api/notifications/${id}`, 'DELETE');
 }

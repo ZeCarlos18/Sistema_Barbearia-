@@ -1,6 +1,6 @@
 const Waitlist = require('../models/Waitlist');
 const Notification = require('../models/Notification');
-const { withTransaction } = require('../utils/withTransaction');
+const { withAgenda } = require('./withAgenda');
 
 const TIMEOUT_MINUTES = parseInt(process.env.WAITLIST_TIMEOUT_MINUTES) || 15;
 
@@ -21,7 +21,9 @@ class WaitlistExpiryService {
 
     for (const entry of expiredEntries) {
       try {
-        await withTransaction((connection) => WaitlistExpiryService.expireOffer(entry, connection));
+        await withAgenda([entry.barber_id], (connection) =>
+          WaitlistExpiryService.expireOffer(entry, connection)
+        );
       } catch (err) {
         // A oferta continua como estava e volta na próxima execução; as demais seguem
         console.error(`[WaitlistExpiryService] Erro ao expirar a oferta ${entry.id}:`, err.message);
@@ -30,6 +32,10 @@ class WaitlistExpiryService {
   }
 
   static async expireOffer(entry, connection) {
+    // A pessoa pode ter respondido enquanto a rotina esperava a vez
+    const current = await Waitlist.findById(entry.id, connection);
+    if (current?.status !== 'notified') return;
+
     await Waitlist.updateStatus(entry.id, 'expired', connection);
 
     const dateStr = entry.date instanceof Date

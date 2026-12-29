@@ -1,0 +1,39 @@
+.ticket,
+.main,
+.aside {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .ticket {
+    --aside: 38%;
+    --raised: var(--bg);
+
+    grid-template-columns: minmax(0, 1fr) var(--aside);
+    gap: 0;
+    align-content: stretch;
+    background: var(--paper);
+    mask:
+      radial-gradient(circle 16px at calc(100% - var(--aside)) 0, #0000 97%, #000),
+      radial-gradient(circle 16px at calc(100% - var(--aside)) 100%, #0000 97%, #000);
+    mask-composite: intersect;
+  }
+
+  .narrow {
+    --aside: 30%;
+  }
+
+  .main {
+    gap: 26px;
+    padding: 44px 48px;
+  }
+
+  .aside {
+    margin: 22px 0;
+    padding: 22px 40px;
+    border-left: 3px dotted var(--ink);
+  }
+}

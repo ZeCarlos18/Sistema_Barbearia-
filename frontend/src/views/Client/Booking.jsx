@@ -1,700 +1,449 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import { getActiveNavItem } from "../../utils/navHelper";
-import "../../styles/Client/Booking.css";
-import avatarImage from "../../assets/image.png";
-import AppointmentConfirmationModal from "../../components/Modal/AppointmentConfirmationModal";
-import BottomNav from "../../components/BottomNav/BottomNav";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FiChevronRight } from 'react-icons/fi';
+import { useSearchParams } from 'react-router-dom';
+import Brand from '../../components/Brand';
+import DayPicker from '../../components/DayPicker/DayPicker';
+import PageHeader from '../../components/PageHeader';
+import QueueTicket from '../../components/QueueTicket/QueueTicket';
+import DaySlots from '../../components/SlotGrid/DaySlots';
+import Avatar from '../../components/ui/Avatar';
+import Button from '../../components/ui/Button';
+import Modal from '../../components/ui/Modal';
+import Notice from '../../components/ui/Notice';
+import { AsyncView, EmptyState } from '../../components/ui/States';
+import Ticket, { TicketTime } from '../../components/ui/Ticket';
+import useAsync from '../../hooks/useAsync';
+import useSubmit from '../../hooks/useSubmit';
+import useWide from '../../hooks/useWide';
+import { createAppointment } from '../../services/appointmentService';
+import { getWorkingHours } from '../../services/availabilityService';
+import { getBarbers, getServices } from '../../services/bookingService';
+import { joinWaitlist } from '../../services/waitlistService';
 import {
-  fetchServices,
-  fetchBarbers,
-  fetchAvailableTimes,
-  createAppointment,
-} from "../../services/bookingService";
-import { createWaitlistEntry } from "../../services/waitlistService";
-import WaitlistEntryPanel from "../../components/Waitlist/WaitlistEntryPanel";
-import WaitlistConfirmationModal from "../../components/Modal/WaitlistConfirmationModal";
+  formatLongDay,
+  formatRelativeDay,
+  formatTicketDay,
+  formatTime,
+  isPast,
+  todayISO,
+} from '../../utils/dateUtils';
+import { firstName, formatDuration, formatPrice } from '../../utils/format';
+import { endTime, firstOpenDay, isWorkingDay } from '../../utils/schedule';
+import BookingSteps from './BookingSteps';
+import styles from './Booking.module.css';
 
-const weekdayLabels = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+/** A API responde 400 quando o horário não está ocupado: é um bloqueio, que não tem fila. */
+const BLOCKED_SLOT_STATUS = 400;
 
-const timeSlots = Array.from({ length: 20 }, (_, i) => {
-  const hour = Math.floor(i / 2) + 9;
-  const mins = i % 2 === 0 ? "00" : "30";
-  return `${String(hour).padStart(2, "0")}:${mins}`;
-});
+const CANCEL_RULE = 'Você pode cancelar pelo aplicativo até 24 h antes.';
 
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const formatDateISO = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const formatPrice = (v) =>
-  v ? Number(String(v).replace(",", ".")).toLocaleString("pt-BR") : "";
-
-const getServiceVariant = (name) => {
-  const n = String(name || "").toLowerCase();
-  if (n.includes("barb")) return "barba";
-  if (n.includes("degrad")) return "degrade";
-  return "social";
-};
-
-export default function Booking({ onBack }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [step, setStep] = useState(0);
-  const [services, setServices] = useState([]);
-  const [barbers, setBarbers] = useState([]);
-  const [selectedServiceId, setSelectedServiceId] = useState("");
-  const [selectedBarberId, setSelectedBarberId] = useState("");
-  const [alternativeBarbers, setAlternativeBarbers] = useState([]);
-  const [alternativeBarberId, setAlternativeBarberId] = useState("");
-  const [selectedDate, setSelectedDate] = useState(() =>
-    startOfDay(new Date()),
+function ServiceStep({ services, onSelect }) {
+  if (services.length === 0) {
+    return <EmptyState title="Nenhum serviço cadastrado">Fale com a barbearia para agendar.</EmptyState>;
+  }
+  return (
+    <ul className={styles.options}>
+      {services.map((service) => (
+        <li key={service.id}>
+          <button type="button" className={styles.service} onClick={() => onSelect(service.id)}>
+            <span className={styles.serviceText}>
+              <strong>{service.name}</strong>
+              {service.description && <span>{service.description}</span>}
+            </span>
+            <span className={styles.price}>
+              <strong>{formatPrice(service.price)}</strong>
+              <span>{formatDuration(service.duration)}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
-  const [calendarMonth, setCalendarMonth] = useState(() =>
-    startOfDay(new Date()),
-  );
-  const [selectedTime, setSelectedTime] = useState("");
-  const [availableTimes, setAvailableTimes] = useState([]);
+}
 
-  const [loading, setLoading] = useState({
-    data: false,
-    times: false,
-    alternatives: false,
+function BarberStep({ barbers, onSelect }) {
+  if (barbers.length === 0) {
+    return <EmptyState title="Nenhum barbeiro disponível">Fale com a barbearia para agendar.</EmptyState>;
+  }
+  return (
+    <ul className={styles.options}>
+      {barbers.map((barber) => (
+        <li key={barber.id}>
+          <button type="button" className={styles.barber} onClick={() => onSelect(barber.id)}>
+            <Avatar name={barber.name} photoUrl={barber.photoUrl} size={96} />
+            <strong>{barber.name}</strong>
+            <FiChevronRight size={26} strokeWidth={2.5} aria-hidden="true" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** O que já foi escolhido, ao lado do calendário. No celular, quem mostra isso é o bilhete. */
+function Summary({ service, barber, onChangeService, onChangeBarber }) {
+  return (
+    <dl className={styles.summary}>
+      <div>
+        <dt>
+          Serviço
+          <Button variant="link" aria-label="Trocar serviço" onClick={onChangeService}>
+            Trocar
+          </Button>
+        </dt>
+        <dd>{service.name}</dd>
+      </div>
+      <div>
+        <dt>
+          Barbeiro
+          <Button variant="link" aria-label="Trocar barbeiro" onClick={onChangeBarber}>
+            Trocar
+          </Button>
+        </dt>
+        <dd>{barber.name}</dd>
+      </div>
+      <div>
+        <dt>Duração e valor</dt>
+        <dd>
+          {formatDuration(service.duration)}, {formatPrice(service.price)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+/** Confere e confirma na mesma tela da escolha: trocar de hora é só tocar em outra. */
+function ConfirmTicket({ service, barber, date, time, onDone, onChangeTime }) {
+  const wide = useWide();
+  const ref = useRef(null);
+  const { submit, pending, error } = useSubmit(async () => {
+    await createAppointment({ barberId: barber.id, serviceId: service.id, date, time });
+    onDone();
   });
-  const [error, setError] = useState("");
-  const [confirming, setConfirming] = useState(false);
-  const [formError, setFormError] = useState("");
-
-  const [showConfirmation, setShowConfirmation] = useState(false);
-  const [confirmationData, setConfirmationData] = useState(null);
-
-  const today = useMemo(() => startOfDay(new Date()), []);
-
-  const [showWaitlistModal, setShowWaitlistModal] = useState(false);
-  const [waitlistConfirmationData, setWaitlistConfirmationData] =
-    useState(null);
-  const [selectedUnavailableTime, setSelectedUnavailableTime] = useState("");
-
-  const waitlistCacheKey = useMemo(() => {
-    const user = JSON.parse(
-      localStorage.getItem("user") || sessionStorage.getItem("user") || "{}",
-    );
-    const userId = String(user?.id || "");
-    const barberId = String(selectedBarberId || "");
-    const dateISO = formatDateISO(selectedDate);
-    return `waitlist:${userId}:${barberId}:${dateISO}`;
-  }, [selectedBarberId, selectedDate]);
-
-  const [alreadyInQueue, setAlreadyInQueue] = useState(false);
 
   useEffect(() => {
-    if (!selectedUnavailableTime) return;
-    const raw = localStorage.getItem(waitlistCacheKey);
-    const list = raw ? JSON.parse(raw) : [];
-    setAlreadyInQueue(list.includes(String(selectedUnavailableTime)));
-  }, [selectedUnavailableTime, waitlistCacheKey]);
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    ref.current.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+  }, [date, time]);
 
-  // 1. Buscar Serviços e Barbeiros simultaneamente
-  useEffect(() => {
-    let isMounted = true;
-    setLoading((l) => ({ ...l, data: true }));
-
-    Promise.all([fetchServices(), fetchBarbers()])
-      .then(([svcs, barbs]) => {
-        if (!isMounted) return;
-        setServices(Array.isArray(svcs) ? svcs : []);
-        setBarbers(Array.isArray(barbs) ? barbs : []);
-      })
-      .catch(
-        () =>
-          isMounted && setError("Não foi possível carregar os dados iniciais."),
-      )
-      .finally(() => isMounted && setLoading((l) => ({ ...l, data: false })));
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // 2. Limpar estados ao mudar dados base
-  useEffect(() => {
-    setAvailableTimes([]);
-    setSelectedTime("");
-    setAlternativeBarbers([]);
-    setAlternativeBarberId("");
-  }, [selectedBarberId, selectedDate]);
-
-  // 3. Cálculos de Calendário e Horários
-  const calendarDays = useMemo(() => {
-    const y = calendarMonth.getFullYear(),
-      m = calendarMonth.getMonth();
-    const days = Array(new Date(y, m, 1).getDay()).fill(null);
-    for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++)
-      days.push(new Date(y, m, d));
-    return days;
-  }, [calendarMonth]);
-
-  const visibleSlotSet = useMemo(() => {
-    const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
-    const isToday = selectedDate.getTime() === today.getTime();
-    return new Set(
-      timeSlots.filter(
-        (t) =>
-          !isToday ||
-          parseInt(t.split(":")[0]) * 60 + parseInt(t.split(":")[1]) >= nowMins,
-      ),
-    );
-  }, [selectedDate, today]);
-
-  const availableSet = useMemo(
-    () => new Set(availableTimes.filter((t) => visibleSlotSet.has(t))),
-    [availableTimes, visibleSlotSet],
-  );
-
-  const timeGroups = [
-    {
-      title: "MANHÃ",
-      slots: [...visibleSlotSet].filter((t) => parseInt(t) < 12),
-    },
-    {
-      title: "TARDE",
-      slots: [...visibleSlotSet].filter((t) => parseInt(t) >= 12),
-    },
-  ];
-
-  // 4. Buscar Barbeiros Alternativos (Otimizado)
-  useEffect(() => {
-    if (step !== 3 || availableSet.size > 0 || !barbers.length) return;
-
-    let isMounted = true;
-    setLoading((l) => ({ ...l, alternatives: true }));
-
-    const others = barbers.filter(
-      (b) => String(b.id) !== String(selectedBarberId),
-    );
-    Promise.all(
-      others.map((b) =>
-        fetchAvailableTimes(b.id, formatDateISO(selectedDate)).catch(
-          () => ({}),
-        ),
-      ),
-    )
-      .then((results) => {
-        if (!isMounted) return;
-        const alts = others.filter((_, i) =>
-          (results[i]?.availableTimes || []).some((t) => visibleSlotSet.has(t)),
-        );
-        setAlternativeBarbers(alts);
-      })
-      .finally(
-        () => isMounted && setLoading((l) => ({ ...l, alternatives: false })),
-      );
-
-    return () => {
-      isMounted = false;
-    };
-  }, [
-    step,
-    availableSet.size,
-    selectedBarberId,
-    selectedDate,
-    barbers,
-    visibleSlotSet,
-  ]);
-
-  const fetchTimes = async (bId) => {
-    setLoading((l) => ({ ...l, times: true }));
-    try {
-      const { availableTimes: times } = await fetchAvailableTimes(
-        bId,
-        formatDateISO(selectedDate),
-      );
-      setAvailableTimes(Array.isArray(times) ? times : []);
-      if (bId !== selectedBarberId) {
-        setSelectedBarberId(bId);
-        setSelectedTime("");
-      }
-      setStep(3);
-    } catch (err) {
-      setError(err.message || "Erro ao carregar horários.");
-    } finally {
-      setLoading((l) => ({ ...l, times: false }));
-    }
-  };
-
-  const handleConfirmBooking = async () => {
-    if (!selectedServiceId || !selectedBarberId || !selectedTime) {
-      return setFormError("Preencha todos os campos.");
-    }
-
-    setConfirming(true);
-    setFormError("");
-    try {
-      const user = JSON.parse(
-        localStorage.getItem("user") || sessionStorage.getItem("user") || "{}",
-      );
-      if (!user?.id) throw new Error("Faça login para agendar.");
-
-      await createAppointment({
-        userId: user.id,
-        barberId: Number(selectedBarberId),
-        serviceId: Number(selectedServiceId),
-        date: formatDateISO(selectedDate),
-        time: selectedTime,
-      });
-
-      setConfirmationData({
-        barberName: barbers.find(
-          (b) => String(b.id) === String(selectedBarberId),
-        )?.name,
-        serviceName: services.find(
-          (s) => String(s.id) === String(selectedServiceId),
-        )?.name,
-        date: formatDateISO(selectedDate),
-        time: selectedTime,
-      });
-      setShowConfirmation(true);
-    } catch (err) {
-      setFormError(err.message);
-    } finally {
-      setConfirming(false);
-    }
-  };
-
-  const HeaderTitle = ({ title, sub }) => (
-    <div className="booking-title-block">
-      <h2 className="booking-title">{title}</h2>
-      <p className="booking-subtitle">{sub}</p>
-    </div>
+  const until = `até ${formatTime(endTime(time, service.duration))}`;
+  const confirm = (
+    <Button full variant="confirm" pending={pending} onClick={submit}>
+      Confirmar agendamento
+    </Button>
   );
 
   return (
-    <div className="booking-root">
-      <div className="booking-stage">
-        <div className="booking-stage-title">
-          {
-            [
-              "ESCOLHER SERVIÇO",
-              "ESCOLHER BARBEIRO",
-              "ESCOLHER DATA",
-              "ESCOLHER HORÁRIO",
-            ][step]
-          }
-        </div>
-
-        <WaitlistConfirmationModal
-          isOpen={showWaitlistModal}
-          onClose={() => {
-            setShowWaitlistModal(false);
-            setWaitlistConfirmationData(null);
-            navigate("/home");
-          }}
-          waitlistData={waitlistConfirmationData}
-        />
-
-        <div className="booking-phone">
-          <div className="booking-shell">
-            <header className="booking-header">
-              <button
-                className="booking-back"
-                onClick={() => (step > 0 ? setStep((s) => s - 1) : onBack?.())}
-              />
-              <div className="booking-header-center">
-                <span className="booking-header-label">NOVO AGENDAMENTO</span>
-              </div>
-              <div className="booking-header-avatar">
-                <img src={avatarImage} alt="Barbeiro" />
-              </div>
-            </header>
-
-            <div className="booking-body">
-              {error && <div className="booking-error">{error}</div>}
-              {step === 0 && (
-                <section className="booking-section">
-                  <HeaderTitle
-                    title="ESCOLHA O SERVIÇO"
-                    sub="Selecione o que deseja realizar"
-                  />
-                  <div className="booking-divider" />
-
-                  {loading.data ? (
-                    <div className="booking-loader">Carregando...</div>
-                  ) : (
-                    <div className="service-grid">
-                      {services.map((s, i) => (
-                        <button
-                          key={s.id}
-                          className={`service-card ${selectedServiceId === String(s.id) ? "is-selected" : ""}`}
-                          onClick={() => setSelectedServiceId(String(s.id))}
-                        >
-                          <div
-                            className={`service-media service-media--${getServiceVariant(s.name)}`}
-                            style={{ backgroundImage: `url(${avatarImage})` }}
-                          >
-                            {selectedServiceId === String(s.id) && (
-                              <span className="service-avatar">
-                                <img src={avatarImage} alt="Sel" />
-                              </span>
-                            )}
-                          </div>
-                          <div className="service-info">
-                            <span className="service-name">
-                              {String(s.name).toUpperCase()}
-                            </span>
-                            {s.price && (
-                              <span className="service-price">
-                                <span className="service-currency">R$</span>
-                                <span className="service-amount">
-                                  {formatPrice(s.price)}
-                                </span>
-                              </span>
-                            )}
-                          </div>
-                          <span className="service-select" />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    className="booking-cta"
-                    onClick={() => setStep(1)}
-                    disabled={!selectedServiceId}
-                  >
-                    CONTINUAR
-                  </button>
-                </section>
-              )}
-
-              {step === 1 && (
-                <section className="booking-section">
-                  <HeaderTitle
-                    title="BARBEIROS"
-                    sub="Selecione o profissional"
-                  />
-                  <div className="booking-divider" />
-
-                  <div className="barber-list">
-                    {barbers.map((b) => (
-                      <button
-                        key={b.id}
-                        className={`barber-card ${selectedBarberId === String(b.id) ? "is-selected" : ""}`}
-                        onClick={() => setSelectedBarberId(String(b.id))}
-                      >
-                        <div className="barber-left">
-                          <span className="barber-icon" />
-                          <span className="barber-name">{b.name}</span>
-                        </div>
-                        <div className="barber-right">
-                          <span
-                            className={`barber-check ${selectedBarberId === String(b.id) ? "is-selected" : ""}`}
-                          />
-                          {selectedBarberId === String(b.id) && (
-                            <span className="barber-avatar">
-                              <img src={avatarImage} alt="Sel" />
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    className="booking-cta"
-                    onClick={() => setStep(2)}
-                    disabled={!selectedBarberId}
-                  >
-                    CONTINUAR
-                  </button>
-                </section>
-              )}
-
-              {step === 2 && (
-                <section className="booking-section">
-                  <HeaderTitle
-                    title="ESCOLHA A DATA"
-                    sub="Selecione o dia disponível"
-                  />
-                  <div className="booking-divider" />
-
-                  <div className="calendar">
-                    <div className="calendar-header">
-                      <button
-                        className="calendar-nav"
-                        onClick={() =>
-                          setCalendarMonth(
-                            new Date(
-                              calendarMonth.getFullYear(),
-                              calendarMonth.getMonth() - 1,
-                              1,
-                            ),
-                          )
-                        }
-                      />
-                      <div className="calendar-month">
-                        {calendarMonth.toLocaleDateString("pt-BR", {
-                          month: "long",
-                          year: "numeric",
-                        })}
-                      </div>
-                      <button
-                        className="calendar-nav calendar-nav--next"
-                        onClick={() =>
-                          setCalendarMonth(
-                            new Date(
-                              calendarMonth.getFullYear(),
-                              calendarMonth.getMonth() + 1,
-                              1,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-
-                    <div className="calendar-week">
-                      {weekdayLabels.map((l) => (
-                        <span key={l}>{l}</span>
-                      ))}
-                    </div>
-
-                    <div className="calendar-grid">
-                      {calendarDays.map((d, i) =>
-                        d ? (
-                          <button
-                            key={d.toISOString()}
-                            className={`calendar-day ${d.getTime() === selectedDate.getTime() ? "is-selected" : d < today ? "is-unavailable" : "is-available"}`}
-                            onClick={() => setSelectedDate(d)}
-                            disabled={d < today}
-                          >
-                            {d.getDate()}
-                          </button>
-                        ) : (
-                          <div key={i} className="calendar-empty" />
-                        ),
-                      )}
-                    </div>
-                  </div>
-
-                  <button
-                    className="booking-cta"
-                    onClick={() => fetchTimes(selectedBarberId)}
-                    disabled={loading.times}
-                  >
-                    {loading.times ? "CARREGANDO..." : "VER HORÁRIOS"}
-                  </button>
-                </section>
-              )}
-
-              {step === 3 && (
-                <section className="booking-section">
-                  <div className="booking-title-block">
-                    <h2 className="booking-title">ESCOLHA O HORÁRIO</h2>
-                    <div className="date-chip">
-                      <span className="chip-icon" />
-                      {selectedDate.toLocaleDateString("pt-BR", {
-                        weekday: "long",
-                        day: "2-digit",
-                        month: "long",
-                      })}
-                    </div>
-                  </div>
-                  <div className="booking-divider" />
-
-                  {loading.times ? (
-                    <div className="booking-loader">Carregando...</div>
-                  ) : availableSet.size === 0 ? (
-                    <div className="no-availability">
-                      <div className="no-availability-message">
-                        Nenhum horário disponível.
-                      </div>
-                      <div className="no-availability-subtitle">
-                        Tente outro profissional:
-                      </div>
-                      {loading.alternatives ? (
-                        <div className="booking-loader">Buscando...</div>
-                      ) : (
-                        <div className="barber-list">
-                          {alternativeBarbers.map((b) => (
-                            <button
-                              key={b.id}
-                              className={`barber-card ${alternativeBarberId === String(b.id) ? "is-selected" : ""}`}
-                              onClick={() =>
-                                setAlternativeBarberId(String(b.id))
-                              }
-                            >
-                              <div className="barber-left">
-                                <span className="barber-name">{b.name}</span>
-                              </div>
-                              <div className="barber-right">
-                                <span
-                                  className={`barber-check ${alternativeBarberId === String(b.id) ? "is-selected" : ""}`}
-                                />
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      <div className="no-availability-actions">
-                        <button
-                          className="booking-cta booking-cta--ghost"
-                          onClick={() => setStep(2)}
-                        >
-                          OUTRO DIA
-                        </button>
-                        <button
-                          className="booking-cta"
-                          onClick={() => fetchTimes(alternativeBarberId)}
-                          disabled={!alternativeBarberId || loading.times}
-                        >
-                          CONTINUAR
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      {timeGroups.map((group) => (
-                        <React.Fragment key={group.title}>
-                          <h3 className="slot-title">{group.title}</h3>
-                          <div className="slot-grid">
-                            {group.slots.map((t) => (
-                              <button
-                                key={t}
-                                className={`slot-button ${selectedTime === t ? "slot--selected" : availableSet.has(t) ? "slot--available" : "slot--unavailable"}`}
-                                onClick={() => {
-                                  if (availableSet.has(t)) {
-                                    setSelectedUnavailableTime("");
-                                    setSelectedTime(t);
-                                  } else {
-                                    // RF15: horário indisponível -> permitir entrar na lista de espera
-                                    setSelectedTime("");
-                                    setSelectedUnavailableTime(t);
-                                  }
-                                }}
-                              >
-                                {availableSet.has(t) ? (
-                                  t
-                                ) : (
-                                  <span className="slot-dot" />
-                                )}
-                              </button>
-                            ))}
-                          </div>
-                        </React.Fragment>
-                      ))}
-
-                      <div
-                        className="booking-confirm"
-                        style={{ marginTop: 16 }}
-                      >
-                        {formError && (
-                          <div className="booking-error">{formError}</div>
-                        )}
-
-                        {/* RF15: se usuário selecionou um horário indisponível, aparece "Entrar na Lista" e esconde CONFIRMAR */}
-                        {selectedUnavailableTime ? (
-                          <WaitlistEntryPanel
-                            selectedBarberId={selectedBarberId}
-                            selectedDateISO={formatDateISO(selectedDate)}
-                            selectedTime={selectedUnavailableTime}
-                            alreadyInQueue={alreadyInQueue}
-                            onSubmit={async ({ barberId, date, time }) => {
-                              const user = JSON.parse(
-                                localStorage.getItem("user") ||
-                                  sessionStorage.getItem("user") ||
-                                  "{}",
-                              );
-                              if (!user?.id)
-                                throw new Error(
-                                  "Faça login para entrar na lista de espera.",
-                                );
-
-                              if (alreadyInQueue)
-                                throw new Error(
-                                  "Você já está na lista de espera para este período.",
-                                );
-
-                              setFormError("");
-
-                              try {
-                                const res = await createWaitlistEntry({
-                                  barberId: Number(barberId),
-                                  serviceId: Number(selectedServiceId),
-                                  date,
-                                  time,
-                                });
-
-                                if (
-                                  !res?.success &&
-                                  typeof res?.position !== "number"
-                                ) {
-                                  throw new Error(
-                                    "Não foi possível entrar na lista de espera.",
-                                  );
-                                }
-
-                                setWaitlistConfirmationData({
-                                  barberName: barbers.find(
-                                    (b) => String(b.id) === String(barberId),
-                                  )?.name,
-                                  date,
-                                  time,
-                                  position: res.position,
-                                });
-
-                                // cache visual de duplicidade no front
-                                const raw =
-                                  localStorage.getItem(waitlistCacheKey);
-                                const list = raw ? JSON.parse(raw) : [];
-                                if (!list.includes(String(time))) {
-                                  list.push(String(time));
-                                  localStorage.setItem(
-                                    waitlistCacheKey,
-                                    JSON.stringify(list),
-                                  );
-                                }
-
-                                setShowWaitlistModal(true);
-                              } catch (err) {
-                                throw err;
-                              } finally {
-                              }
-                            }}
-                          />
-                        ) : (
-                          <button
-                            className="booking-cta"
-                            onClick={handleConfirmBooking}
-                            disabled={!selectedTime || confirming}
-                          >
-                            {confirming ? "ENVIANDO..." : "CONFIRMAR"}
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </section>
-              )}
+    <div ref={ref} className={styles.confirm}>
+      <Ticket
+        as="section"
+        side
+        stub={
+          wide ? (
+            <div className={styles.stub}>
+              <h3>
+                {formatRelativeDay(date)}, {until}
+              </h3>
+              <p className={styles.rule}>{CANCEL_RULE}</p>
+              {confirm}
             </div>
-          </div>
+          ) : (
+            <div className={styles.stub}>
+              <div className={styles.line}>
+                <h3>{service.name}</h3>
+                <strong className={styles.bigPrice}>{formatPrice(service.price)}</strong>
+              </div>
+              <p>
+                com {barber.name}, {until}
+              </p>
+              {confirm}
+              <p className={styles.rule}>{CANCEL_RULE}</p>
+            </div>
+          )
+        }
+      >
+        <div className={styles.line}>
+          <h2>Seu bilhete</h2>
+          {!wide && <span>{formatTicketDay(date)}</span>}
         </div>
-
-        <AppointmentConfirmationModal
-          isOpen={showConfirmation}
-          onClose={() => {
-            setShowConfirmation(false);
-            navigate("/home");
-          }}
-          appointmentData={confirmationData}
-        />
-      </div>
-
-      <BottomNav
-        active={getActiveNavItem(location.pathname)}
-        onNavigate={(page) => {
-          if (page === "home") navigate("/home");
-          else if (page === "dashboard") navigate("/home");
-          else if (page === "calendar") navigate("/appointments");
-          else if (page === "profile") navigate("/profile");
-          else if (page === "search") navigate("/home");
-        }}
-      />
+        <TicketTime max={164}>{formatTime(time)}</TicketTime>
+      </Ticket>
+      {error && (
+        <Notice
+          tone="danger"
+          action={
+            <Button variant="secondary" onClick={onChangeTime}>
+              Escolher outro horário
+            </Button>
+          }
+        >
+          {error}
+        </Notice>
+      )}
     </div>
+  );
+}
+
+function TimeStep({ barber, service, date: chosenDate, time, onChoose, onWaitlist, onDone }) {
+  const [refresh, setRefresh] = useState(0);
+  const load = useCallback(() => getWorkingHours(barber.id), [barber.id]);
+  const state = useAsync(load);
+
+  return (
+    <div className={styles.when}>
+      <Summary
+        service={service}
+        barber={barber}
+        onChangeService={() => onChoose({ service: '', time: '' })}
+        onChangeBarber={() => onChoose({ barber: '', time: '' })}
+      />
+      <AsyncView state={state}>
+        {(hours) => {
+          const date = chosenDate || firstOpenDay(hours);
+          return (
+            <>
+              <div className={styles.calendar}>
+                <DayPicker
+                  wideMonth
+                  value={date}
+                  min={todayISO()}
+                  isClosed={(day) => !isWorkingDay(hours, day)}
+                  onChange={(day) => onChoose({ date: day, time: '' })}
+                />
+              </div>
+              <div className={styles.slots}>
+                <section>
+                  <h2>{formatLongDay(date)}</h2>
+                  <DaySlots
+                    key={refresh}
+                    barberId={barber.id}
+                    serviceId={service.id}
+                    date={date}
+                    hours={hours}
+                    value={time}
+                    onSelect={(chosen) => onChoose({ date, time: chosen })}
+                    onWaitlist={(chosen) => onWaitlist({ date, time: chosen })}
+                  />
+                </section>
+                {time && (
+                  <ConfirmTicket
+                    service={service}
+                    barber={barber}
+                    date={date}
+                    time={time}
+                    onDone={onDone}
+                    onChangeTime={() => {
+                      onChoose({ time: '' });
+                      setRefresh((current) => current + 1);
+                    }}
+                  />
+                )}
+              </div>
+            </>
+          );
+        }}
+      </AsyncView>
+    </div>
+  );
+}
+
+function WaitlistDialog({ service, barber, date, time, onClose }) {
+  const [entry, setEntry] = useState(null);
+  const { submit, pending, error } = useSubmit(async () => {
+    try {
+      setEntry(await joinWaitlist({ barberId: barber.id, serviceId: service.id, date, time }));
+    } catch (cause) {
+      if (cause.status !== BLOCKED_SLOT_STATUS) throw cause;
+      throw new Error('O barbeiro não atende neste horário, por isso ele não tem fila de espera.', {
+        cause,
+      });
+    }
+  });
+  const when = `${formatRelativeDay(date)} às ${formatTime(time)}`;
+
+  if (entry) {
+    return (
+      <Modal
+        title="Você está na fila"
+        onClose={onClose}
+        footer={
+          <>
+            <Button full to="/home">
+              Ir para o início
+            </Button>
+            <Button full variant="secondary" onClick={onClose}>
+              Ver outros horários
+            </Button>
+          </>
+        }
+      >
+        <QueueTicket large position={entry.position} title={when}>
+          com {barber.name}
+        </QueueTicket>
+        <p>
+          {entry.position === 1 && 'Você é o primeiro. '}
+          {entry.position > 1 && `Você é o nº ${entry.position}. `}
+          Se a vaga abrir, o aviso aparece na tela de início e no sino.
+        </p>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      title="Este horário está ocupado"
+      onClose={onClose}
+      footer={
+        <>
+          <Button full pending={pending} onClick={submit}>
+            Entrar na fila de espera
+          </Button>
+          <Button full variant="secondary" onClick={onClose}>
+            Ver outros horários
+          </Button>
+        </>
+      }
+    >
+      <p>
+        Entre na fila de espera para {service.name} com {firstName(barber.name)},{' '}
+        {when.toLowerCase()}. Se alguém cancelar, você recebe um aviso e decide se quer a vaga.
+      </p>
+      {error && <Notice tone="danger">{error}</Notice>}
+    </Modal>
+  );
+}
+
+function Success({ service, barber, date, time }) {
+  return (
+    <div className={styles.success}>
+      <div className={styles.logo}>
+        <Brand />
+      </div>
+      <PageHeader title="Horário confirmado" />
+      <Ticket
+        as="section"
+        side
+        stub={
+          <div className={styles.stub}>
+            <h3>{service.name}</h3>
+            <p>
+              com {barber.name}, até {formatTime(endTime(time, service.duration))}
+            </p>
+            <p className={styles.rule}>{CANCEL_RULE}</p>
+          </div>
+        }
+      >
+        <div className={styles.line}>
+          <strong>{formatTicketDay(date)}</strong>
+          <strong>{formatPrice(service.price)}</strong>
+        </div>
+        <TicketTime max={210}>{formatTime(time)}</TicketTime>
+      </Ticket>
+      <div className={styles.successActions}>
+        <Button full to="/appointments">
+          Ver meus horários
+        </Button>
+        <Button full to="/home" variant="secondary">
+          Voltar ao início
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const STEPS = [
+  { title: 'Escolha o serviço', label: 'Serviço' },
+  { title: 'Escolha o barbeiro', label: 'Barbeiro' },
+  { title: 'Escolha o dia e a hora', label: 'Horário' },
+];
+
+/** As escolhas ficam na URL: o botão voltar do navegador volta uma etapa. */
+export default function Booking() {
+  const [params, setParams] = useSearchParams();
+  const [occupied, setOccupied] = useState(null);
+  const [booked, setBooked] = useState(null);
+
+  const load = useCallback(async () => {
+    const [services, barbers] = await Promise.all([getServices(), getBarbers()]);
+    return { services, barbers };
+  }, []);
+  const catalog = useAsync(load);
+
+  const date = params.get('date') || '';
+  const requestedTime = params.get('time') || '';
+  const time = date && requestedTime && !isPast(date, requestedTime) ? requestedTime : '';
+
+  function withChanges(changes) {
+    const next = new URLSearchParams(params);
+    Object.entries(changes).forEach(([key, value]) =>
+      value ? next.set(key, value) : next.delete(key),
+    );
+    return next;
+  }
+
+  function choose(changes) {
+    // Dia e hora ficam na mesma tela: trocar um deles não cria uma etapa nova no histórico.
+    const sameStep = !('service' in changes || 'barber' in changes);
+    setParams(withChanges(changes), { replace: sameStep });
+    if (!sameStep) window.scrollTo(0, 0);
+  }
+
+  // Só vale para o endereço em que foi feito: "Agendar" no menu começa outro do zero.
+  if (booked?.search === params.toString()) return <Success {...booked} />;
+
+  return (
+    <AsyncView state={catalog}>
+      {({ services, barbers }) => {
+        const service = services.find((item) => String(item.id) === params.get('service'));
+        const barber = barbers.find((item) => String(item.id) === params.get('barber'));
+        const step = [service, barber].findIndex((choice) => !choice);
+        const current = step === -1 ? 2 : step;
+        const back = [
+          { to: '/home', label: 'Início' },
+          { to: `/booking?${withChanges({ service: '', time: '' })}`, label: 'Serviço' },
+          { to: `/booking?${withChanges({ barber: '', time: '' })}`, label: 'Barbeiro' },
+        ];
+
+        return (
+          <>
+            <PageHeader title={STEPS[current].title} back={back[current]} compact={current === 2} />
+            {current < 2 && (
+              <BookingSteps
+                current={current}
+                choices={STEPS.map(({ label }, index) => ({
+                  label,
+                  value: [service, barber][index]?.name,
+                  onEdit: () => choose({ service: '', time: '' }),
+                }))}
+              />
+            )}
+            {current === 0 && <ServiceStep services={services} onSelect={(id) => choose({ service: id })} />}
+            {current === 1 && <BarberStep barbers={barbers} onSelect={(id) => choose({ barber: id })} />}
+            {current === 2 && (
+              <TimeStep
+                service={service}
+                barber={barber}
+                date={date}
+                time={time}
+                onChoose={choose}
+                onWaitlist={setOccupied}
+                onDone={() => {
+                  setBooked({ service, barber, date, time, search: params.toString() });
+                  window.scrollTo(0, 0);
+                }}
+              />
+            )}
+            {occupied && service && barber && (
+              <WaitlistDialog
+                service={service}
+                barber={barber}
+                {...occupied}
+                onClose={() => setOccupied(null)}
+              />
+            )}
+          </>
+        );
+      }}
+    </AsyncView>
   );
 }

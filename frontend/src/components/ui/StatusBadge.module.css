@@ -1,0 +1,39 @@
+.badge {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-4);
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 2px solid var(--border);
+  color: var(--text);
+  font-size: var(--text-14);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.pending {
+  border-style: dashed;
+}
+
+.done {
+  border-color: transparent;
+  background: var(--surface-2);
+}
+
+.muted,
+.cancelled {
+  border-color: var(--text-muted);
+  color: var(--text-muted);
+}
+
+.cancelled {
+  text-decoration: line-through;
+}
+
+.now {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+}

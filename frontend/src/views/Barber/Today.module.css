@@ -1,0 +1,122 @@
+.today,
+.place,
+.pair {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.today {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.today h2 {
+  margin: 0;
+}
+
+.top,
+.bottom {
+  display: grid;
+  gap: 22px;
+}
+
+.pending {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.line {
+  display: flex;
+  gap: var(--space-16);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.revenue {
+  display: grid;
+  gap: 12px;
+}
+
+.money {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  align-items: baseline;
+}
+
+.money strong {
+  font: 900 5rem / 0.95 var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.money span,
+.count {
+  color: var(--text-muted);
+}
+
+@media (min-width: 1024px) {
+  .today {
+    gap: 28px;
+  }
+
+  .top {
+    grid-template-columns: auto minmax(0, 762px);
+    gap: 24px;
+    align-items: end;
+    justify-content: space-between;
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 480px) minmax(220px, 268px);
+    gap: 14px;
+  }
+
+  .hour {
+    font: 800 3.125rem / 0.9 var(--font-display);
+  }
+
+  .name {
+    margin: 12px 0 4px;
+    font-size: 2.625rem;
+    font-weight: 800;
+    line-height: 1.05;
+  }
+
+  .stub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .bottom {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 350px);
+    gap: 56px;
+    align-items: start;
+  }
+
+  .revenue {
+    grid-template-columns: auto auto;
+    gap: 8px 32px;
+    align-items: end;
+    justify-content: space-between;
+    padding-top: 16px;
+    border-top: 3px dotted var(--ink);
+  }
+
+  .revenue ul {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .count {
+    display: none;
+  }
+}
+
+@media (min-width: 1200px) {
+  .money strong {
+    font-size: 6.25rem;
+  }
+}

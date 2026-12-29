@@ -1,0 +1,30 @@
+.tabs {
+  display: flex;
+  border-bottom: 3px dotted var(--border);
+}
+
+.tabs button {
+  flex: 1 1 0;
+  min-height: 52px;
+  padding: 0 var(--space-24);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 600 var(--text-24) / 1 var(--font-display);
+}
+
+.tabs button:hover {
+  background: var(--surface-2);
+}
+
+.tabs button[aria-pressed='true'] {
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 800;
+}
+
+@media (min-width: 768px) {
+  .tabs button {
+    flex: none;
+  }
+}

@@ -1,0 +1,71 @@
+.sheet section {
+  padding: 18px 0 26px;
+  border-top: 3px dotted var(--ink);
+}
+
+.sheet h2 {
+  margin-bottom: var(--space-12);
+  font: 800 1.875rem / 1.1 var(--font-display);
+}
+
+.form {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+}
+
+.form > * {
+  width: 100%;
+}
+
+.form > button {
+  width: auto;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.link + .form {
+  margin-top: var(--space-8);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (min-width: 1024px) {
+  .sheet {
+    --side: clamp(400px, 38%, 520px);
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--side);
+    background: var(--paper);
+    mask:
+      radial-gradient(circle 16px at calc(100% - var(--side)) 0, #0000 97%, #000),
+      radial-gradient(circle 16px at calc(100% - var(--side)) 100%, #0000 97%, #000);
+    mask-composite: intersect;
+  }
+
+  .sheet section {
+    padding: 0;
+    border: 0;
+  }
+
+  .sheet > section {
+    padding: 36px 48px;
+  }
+
+  .settings {
+    display: grid;
+    gap: 34px;
+    align-content: start;
+    margin: 20px 0;
+    padding: 16px 40px;
+    border-left: 3px dotted var(--ink);
+  }
+}
