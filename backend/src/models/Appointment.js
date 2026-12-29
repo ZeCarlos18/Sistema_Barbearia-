@@ -131,9 +131,10 @@ class Appointment {
       LEFT JOIN users b ON a.barber_id = b.id
       LEFT JOIN services s ON a.service_id = s.id
       WHERE a.status = 'confirmed'
-        AND STR_TO_DATE(CONCAT(a.date, ' ', a.time), '%Y-%m-%d %H:%i:%s') BETWEEN ? AND ?
+        AND a.date BETWEEN DATE(?) AND DATE(?)
+        AND TIMESTAMP(a.date, a.time) BETWEEN ? AND ?
       ORDER BY a.date ASC, a.time ASC
-    `, [startDateTime, endDateTime]);
+    `, [startDateTime, endDateTime, startDateTime, endDateTime]);
 
     return rows;
   }
