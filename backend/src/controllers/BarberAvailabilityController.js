@@ -4,7 +4,7 @@ class BarberAvailabilityController {
   static async updateSchedule(req, res) {
     try {
       const { barberId } = req.params;
-      const { availableDays, startTime, endTime } = req.body;
+      const { availableDays, startTime, endTime, workingHours } = req.body;
 
       if (!barberId) {
         return res.status(400).json({
@@ -23,7 +23,8 @@ class BarberAvailabilityController {
       await BarberAvailability.setSchedule(barberId, {
         availableDays,
         startTime,
-        endTime
+        endTime,
+        workingHours
       });
 
       const schedule = await BarberAvailability.getSchedule(barberId);

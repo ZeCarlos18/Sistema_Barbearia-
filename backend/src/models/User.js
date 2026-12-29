@@ -5,7 +5,7 @@ const crypto = require('crypto');
 class User {
   /**
    * Criar novo usuário no banco de dados
-   * @param {Object} userData - Dados do usuário {email, password, name, phone, role, availableDays, startTime, endTime, photoUrl}
+   * @param {Object} userData - Dados do usuário {email, password, name, phone, role}
    * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do usuário criado
    */
@@ -16,11 +16,7 @@ class User {
       password, 
       name, 
       phone = null, 
-      role = 'client',
-      availableDays = null,
-      startTime = null,
-      endTime = null,
-      photoUrl = null
+      role = 'client'
     } = userData;
     
     const [existingUser] = await db.query(
@@ -33,10 +29,9 @@ class User {
     const hashedPassword = await bcryptjs.hash(password, 10);
 
     const [result] = await db.query(
-      `INSERT INTO users
-      (name, email, password, phone, role, available_days, start_time, end_time, photo_url, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-      [name, email, hashedPassword, phone, role, availableDays, startTime, endTime, photoUrl]
+      `INSERT INTO users (name, email, password, phone, role, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+      [name, email, hashedPassword, phone, role]
     );
 
     return { id: result.insertId, name, email, phone, role, createdAt: new Date() };
@@ -172,8 +167,13 @@ class User {
   }
 
   /** Trocar a foto de um barbeiro. */
-  static async updateAvatar(id, avatar) {
-    await pool.query('UPDATE users SET avatar = ? WHERE id = ? AND role = "barber"', [avatar, id]);
+  static async updateAvatar(id, avatar, db = pool) {
+    await db.query(
+      `INSERT INTO barbers (user_id, photo_url)
+       SELECT id, ? FROM users WHERE id = ? AND role = 'barber'
+       ON DUPLICATE KEY UPDATE photo_url = VALUES(photo_url)`,
+      [avatar, id]
+    );
   }
 
   /**

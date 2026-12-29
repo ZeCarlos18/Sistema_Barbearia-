@@ -55,14 +55,18 @@ class Waitlist {
   /** Critério da fila do barbeiro: arrival_order ou haircut_count. */
   static async getBarberPriority(barberId, db = pool) {
     const [rows] = await db.query(
-      'SELECT waitlist_priority FROM users WHERE id = ?',
+      'SELECT waitlist_priority FROM barbers WHERE user_id = ?',
       [barberId]
     );
     return rows[0]?.waitlist_priority || 'arrival_order';
   }
 
   static async setBarberPriority(barberId, priority) {
-    await pool.query('UPDATE users SET waitlist_priority = ? WHERE id = ?', [priority, barberId]);
+    await pool.query(
+      `INSERT INTO barbers (user_id, waitlist_priority) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE waitlist_priority = VALUES(waitlist_priority)`,
+      [barberId, priority]
+    );
   }
 
   // Checks whether any entry in this slot has manual_position set (means barber has manually ordered the queue)

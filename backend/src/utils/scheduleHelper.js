@@ -21,31 +21,33 @@ function overlaps(startA, endA, startB, endB) {
   return startA < endB && endA > startB;
 }
 
-/** Dias de atendimento (0 = domingo) guardados como "[1,2,3]" ou "1,2,3". */
-function parseAvailableDays(raw) {
-  if (!raw) return [];
-  try {
-    return [JSON.parse(raw)].flat().map(Number);
-  } catch {
-    return raw.split(',').map(Number).filter((day) => !Number.isNaN(day));
-  }
+/**
+ * Períodos em que o barbeiro atende numa data, em minutos e em ordem.
+ * Sem horário definido, vale o funcionamento da barbearia.
+ */
+function workingPeriods(workingHours, date) {
+  if (workingHours.length === 0) return [{ start: toMinutes(OPENING), end: toMinutes(CLOSING) }];
+
+  const [year, month, day] = date.split('-').map(Number);
+  const weekday = new Date(year, month - 1, day).getDay();
+  return workingHours
+    .filter((period) => period.weekday === weekday)
+    .map((period) => ({ start: toMinutes(period.start_time), end: toMinutes(period.end_time) }));
 }
 
-/**
- * Horários em que o barbeiro começa atendimentos numa data, de 30 em 30 minutos, em minutos.
- * Sem dias ou horas definidos, vale o funcionamento da barbearia.
- */
-function workingSlots(barber, date) {
-  const [year, month, day] = date.split('-').map(Number);
-  const days = parseAvailableDays(barber.available_days);
-  if (days.length > 0 && !days.includes(new Date(year, month - 1, day).getDay())) return [];
-
+/** Horários em que um atendimento pode começar num período, de 30 em 30 minutos. */
+function slotsIn({ start, end }) {
   const slots = [];
-  const end = toMinutes(barber.end_time || CLOSING);
-  for (let start = toMinutes(barber.start_time || OPENING); start < end; start += SLOT_MINUTES) {
-    slots.push(start);
-  }
+  for (let slot = start; slot < end; slot += SLOT_MINUTES) slots.push(slot);
   return slots;
+}
+
+/** Intervalos entre os períodos de um dia, como o almoço. */
+function breaksBetween(periods) {
+  return periods
+    .slice(1)
+    .map((period, i) => ({ start: periods[i].end, end: period.start }))
+    .filter(({ start, end }) => start < end);
 }
 
 /**
@@ -91,6 +93,8 @@ function startOf(record) {
 }
 
 module.exports = {
+  OPENING,
+  CLOSING,
   SLOT_MINUTES,
   toMinutes,
   toTime,
@@ -98,7 +102,9 @@ module.exports = {
   slotOf,
   startOf,
   overlaps,
-  workingSlots,
+  workingPeriods,
+  slotsIn,
+  breaksBetween,
   blockPeriod,
   blocksTime
 };
