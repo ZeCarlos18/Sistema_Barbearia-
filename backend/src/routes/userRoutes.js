@@ -11,7 +11,7 @@ router.get('/barbers', authenticate, async (req, res) => {
     
     res.json({
       success: true,
-      data: barbers
+      data: barbers.map(({ id, name, photoUrl }) => ({ id, name, photoUrl: photoUrl || null }))
     });
   } catch (error) {
     console.error('Erro ao buscar barbeiros:', error);

@@ -244,14 +244,15 @@ class UnavailabilityController {
       }
 
       const unavailabilities = await Unavailability.findActiveUnavailabilities(barberId, date, time);
+      const data = { isUnavailable: unavailabilities.length > 0 };
 
-      res.json({
-        success: true,
-        data: {
-          isUnavailable: unavailabilities.length > 0,
-          unavailabilities
-        }
-      });
+      // Os detalhes interessam só ao barbeiro da agenda e ao admin
+      const isOwner = req.userRole === 'barber' && String(req.userId) === String(barberId);
+      if (isOwner || req.userRole === 'admin') {
+        data.unavailabilities = unavailabilities;
+      }
+
+      res.json({ success: true, data });
     } catch (error) {
       handleError(res, error, 'Erro ao verificar disponibilidade:', 'UnavailabilityController');
     }

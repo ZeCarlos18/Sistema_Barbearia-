@@ -211,7 +211,13 @@ class AppointmentController {
       }
 
       const appointments = await Appointment.findByDate(req.params.date);
-      res.json({ success: true, data: appointments });
+
+      // O admin vê a agenda da barbearia; o barbeiro, só a própria
+      const data = req.userRole === 'admin'
+        ? appointments
+        : appointments.filter((appointment) => String(appointment.barber_id) === String(req.userId));
+
+      res.json({ success: true, data });
     } catch (error) {
       handleError(res, error, 'Erro ao listar agendamentos por data');
     }
