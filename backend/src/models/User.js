@@ -285,25 +285,31 @@ class User {
   }
 
   /**
+   * Reservar o usuário até o fim da transação, para que operações simultâneas
+   * sobre a mesma conta aconteçam uma de cada vez
+   * @param {Number} id - ID do usuário
+   * @param {Object} connection - Conexão da transação em andamento
+   */
+  static async lockById(id, connection) {
+    await connection.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [id]);
+  }
+
+  /**
    * Atualizar senha usando e-mail (fluxo de recuperação)
    * @param {String} email - E-mail do usuário
    * @param {String} newPassword - Nova senha em texto plano
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Boolean} true quando atualizar com sucesso
    */
-  static async updatePasswordByEmail(email, newPassword) {
-    const connection = await pool.getConnection();
+  static async updatePasswordByEmail(email, newPassword, db = pool) {
+    const hashedPassword = await bcryptjs.hash(newPassword, 10);
 
-    try {
-      const hashedPassword = await bcryptjs.hash(newPassword, 10);
-      const [result] = await connection.query(
-        'UPDATE users SET password = ?, updated_at = NOW() WHERE email = ?',
-        [hashedPassword, email]
-      );
+    const [result] = await db.query(
+      'UPDATE users SET password = ?, updated_at = NOW() WHERE email = ?',
+      [hashedPassword, email]
+    );
 
-      return result.affectedRows > 0;
-    } finally {
-      connection.release();
-    }
+    return result.affectedRows > 0;
   }
 
   /**

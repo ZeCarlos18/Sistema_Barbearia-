@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { sendError } = require('../utils/errorHandler');
+const { MIN_LENGTH_RULE, hasMinLength } = require('../utils/passwordPolicy');
 
 /**
  * Middleware para validar o token JWT
@@ -85,14 +86,14 @@ const validateEmail = (req, res, next) => {
 };
 
 /**
- * Middleware para validar senha forte
- * Mínimo 6 caracteres
+ * Middleware para validar o tamanho mínimo da senha
+ * A regra fica em utils/passwordPolicy.js
  */
 const validatePassword = (req, res, next) => {
-  if (req.body.password && req.body.password.length < 6) {
+  if (req.body.password && !hasMinLength(req.body.password)) {
     return res.status(400).json({
       success: false,
-      message: 'Senha deve ter no mínimo 6 caracteres'
+      message: `Senha ${MIN_LENGTH_RULE}`
     });
   }
   

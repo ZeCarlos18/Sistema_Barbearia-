@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const BarberService = require('../services/BarberService');
 const { handleError } = require('../utils/errorHandler');
+const { STRONG_PASSWORD_RULE, isStrongPassword } = require('../utils/passwordPolicy');
 
 /**
  * AdminController - Controlador de administração
@@ -75,11 +76,10 @@ class AdminController {
 
       // 7. Se uma senha manual for informada, ela precisa seguir a mesma política das demais
       if (password && password.trim()) {
-        const passwordRegex = /^(?=.*[A-Z])(?=.*[!@#$%^&*])(?=.{6,})/;
-        if (!passwordRegex.test(password)) {
+        if (!isStrongPassword(password)) {
           return res.status(400).json({
             success: false,
-            message: 'Senha deve ter no mínimo 6 caracteres, uma letra maiúscula e um caractere especial.'
+            message: `Senha ${STRONG_PASSWORD_RULE}.`
           });
         }
       }
