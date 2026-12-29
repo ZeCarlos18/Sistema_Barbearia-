@@ -6,12 +6,46 @@ import Ticket, { TicketTime } from '../../components/ui/Ticket';
 import useWide from '../../hooks/useWide';
 import styles from './Public.module.css';
 
+/** Um texto que toma o lugar de outro quando chega a vez. O de antes só aparece na animação. */
+function Turn({ before, children }) {
+  return (
+    <span className={styles.turn}>
+      <span>{children}</span>
+      <span className={styles.before}>{before}</span>
+    </span>
+  );
+}
+
+/** O relógio da abertura vira de 13:59 para 14:00, do último algarismo para o primeiro. */
+const CLOCK = [
+  { now: '1' },
+  { now: '4', before: '3', order: 3 },
+  { now: ':' },
+  { now: '0', before: '5', order: 1 },
+  { now: '0', before: '9', order: 0 },
+];
+
+function TurningClock() {
+  return CLOCK.map(({ now, before, order }, index) =>
+    before ? (
+      <span key={index} className={styles.digit} style={{ '--order': order }}>
+        <span>{now}</span>
+        <span className={styles.before}>{before}</span>
+      </span>
+    ) : (
+      now
+    ),
+  );
+}
+
+const YOUR_TURN = <Turn before="Falta 1 minuto">É a sua vez</Turn>;
+
 /** Só para ilustrar como o sistema funciona: não são horários da barbearia. */
 const EXAMPLE_DAY = [
   { time: '9:00', text: 'Corte social', look: 'past' },
   { time: '10:00', text: 'Corte degradê', look: 'past' },
   { time: '11:00', text: 'Barba', look: 'past' },
-  { time: '14:00', text: 'Agora', look: 'yours' },
+  { time: '14:00', text: <Turn before="Corte degradê">Agora</Turn>, look: 'yours' },
   { time: '15:00', text: 'Livre' },
   { time: '15:30', text: 'Corte degradê' },
   { time: '16:30', text: 'Corte social' },
@@ -20,16 +54,16 @@ const EXAMPLE_DAY = [
 ];
 
 const EXAMPLE_TURN = [
-  { time: '14:00', text: 'É a sua vez', look: 'yours' },
+  { time: '14:00', clock: <TurningClock />, text: YOUR_TURN, look: 'yours' },
   { time: '15:00', text: 'Livre' },
 ];
 
 function ExampleRoll({ slots }) {
   return (
     <ol className={styles.roll} aria-hidden="true">
-      {slots.map(({ time, text, look }) => (
+      {slots.map(({ time, clock = time, text, look }) => (
         <li key={time} className={styles[look]}>
-          <strong>{time}</strong>
+          <strong>{clock}</strong>
           {text}
         </li>
       ))}
@@ -80,7 +114,7 @@ export default function Welcome() {
         </div>
 
         {wide && (
-          <div aria-hidden="true">
+          <div className={styles.example} aria-hidden="true">
             <Ticket
               as="div"
               tone="now"
@@ -92,8 +126,10 @@ export default function Welcome() {
               }
             >
               <div className={styles.exampleMain}>
-                <strong>É a sua vez</strong>
-                <TicketTime max={180}>14:00</TicketTime>
+                <strong>{YOUR_TURN}</strong>
+                <TicketTime max={180}>
+                  <TurningClock />
+                </TicketTime>
               </div>
             </Ticket>
           </div>

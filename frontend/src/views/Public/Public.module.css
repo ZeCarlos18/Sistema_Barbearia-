@@ -89,6 +89,118 @@
   color: var(--text-muted);
 }
 
+/* Chegou a vez: o relógio vira para 14:00 e o bilhete branco fica vermelho, uma vez só. */
+.turn,
+.digit {
+  position: relative;
+  display: inline-block;
+}
+
+.digit {
+  clip-path: inset(-0.03em -0.1em);
+}
+
+/* O respiro que a fonte dá entre o 1 e o 4 se perde com os algarismos separados. */
+.digit:first-child {
+  margin-left: 0.016em;
+}
+
+.digit > span:first-child {
+  display: inline-block;
+}
+
+.before {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.digit .before {
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .digit > span {
+    animation: digit-in 0.32s calc(0.65s + var(--order) * 0.07s) cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  }
+
+  .digit > .before {
+    animation-name: digit-out;
+  }
+
+  .turn > span {
+    animation: text-in 0.16s 1.07s ease-out backwards;
+  }
+
+  .turn > .before {
+    animation: text-out 0.12s 0.95s ease-out backwards;
+  }
+
+  .roll .yours,
+  .example > * > * {
+    animation: light-up 0.26s 1s ease-out backwards;
+  }
+
+  .example > * > :last-child {
+    animation-delay: 1.08s;
+    transform-origin: 0 0;
+    transition: transform 0.22s ease-out;
+  }
+
+  .example > * > :last-child::before {
+    animation: light-up-line 0.26s 1.08s ease-out backwards;
+  }
+
+  /* O canhoto se solta no picote quando a pessoa vai criar a conta. */
+  .welcome:has(a[href='/register']:is(:hover, :focus-visible)) .example > * > :last-child {
+    transform: translateY(9px) rotate(2.6deg);
+  }
+}
+
+@keyframes digit-in {
+  from {
+    transform: translateY(130%);
+  }
+}
+
+@keyframes digit-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(-130%);
+  }
+}
+
+@keyframes text-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes text-out {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes light-up {
+  from {
+    background-color: var(--paper);
+    color: var(--ink);
+  }
+}
+
+@keyframes light-up-line {
+  from {
+    /* O --line do papel: dentro do bilhete vermelho ele já vale outra cor. */
+    border-color: #a8becd;
+  }
+}
+
 /* Telas de conta */
 .formArea {
   max-width: 480px;
