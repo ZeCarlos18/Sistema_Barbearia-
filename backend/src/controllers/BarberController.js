@@ -1,8 +1,11 @@
 const User = require('../models/User');
 const Appointment = require('../models/Appointment');
+const BarberPhoto = require('../models/BarberPhoto');
 const Unavailability = require('../models/Unavailability');
 const Service = require('../models/Service');
 const Waitlist = require('../models/Waitlist');
+const BarberService = require('../services/BarberService');
+const AppError = require('../utils/AppError');
 const { summarizeBilling } = require('../utils/billing');
 const { handleError } = require('../utils/errorHandler');
 const { shopNow } = require('../utils/shopTime');
@@ -50,7 +53,7 @@ class BarberController {
             email: barber.email,
             phone: barber.phone,
             role: barber.role,
-            avatar: barber.avatar || null,
+            photoUrl: await BarberPhoto.findUrl(id),
             createdAt: barber.created_at
           },
           appointments: {
@@ -87,30 +90,34 @@ class BarberController {
   static async updateAvatar(req, res) {
     try {
       const { id } = req.params;
-      const { avatar } = req.body;
 
       if (req.userRole !== 'admin' && String(req.userId) !== String(id)) {
-        return res.status(403).json({ success: false, message: 'Acesso negado' });
+        throw new AppError(403, 'FORBIDDEN', 'Acesso negado');
       }
 
-      if (!avatar) {
-        return res.status(400).json({ success: false, message: 'Avatar é obrigatório' });
-      }
-
-      if (!/^data:image\/(png|jpe?g|webp);base64,/.test(avatar)) {
-        return res.status(400).json({ success: false, message: 'Formato de imagem inválido. Envie PNG, JPG ou WEBP em base64.' });
-      }
-
-      // Limite de ~2MB para o base64 (evita payloads gigantes no banco)
-      const MAX_AVATAR_LENGTH = 2 * 1024 * 1024 * 1.4;
-      if (avatar.length > MAX_AVATAR_LENGTH) {
-        return res.status(400).json({ success: false, message: 'A imagem excede o limite de 2MB.' });
-      }
-
-      await User.updateAvatar(id, avatar);
-      return res.json({ success: true, message: 'Avatar atualizado com sucesso' });
+      const photoUrl = await BarberService.updatePhoto(id, req.body.avatar);
+      return res.json({ success: true, message: 'Foto atualizada com sucesso', data: { photoUrl } });
     } catch (error) {
-      handleError(res, error, 'Erro ao atualizar avatar:', 'BarberController');
+      handleError(res, error, 'Erro ao atualizar a foto:', 'BarberController');
+    }
+  }
+
+  // GET /api/barber/photos/:hash
+  static async getPhoto(req, res) {
+    try {
+      const photo = await BarberPhoto.findByHash(req.params.hash);
+      if (!photo) throw new AppError(404, 'NOT_FOUND', 'Foto não encontrada.');
+
+      res.set({
+        'Content-Type': photo.type,
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+        // A tela fica em outro endereço
+        'Cross-Origin-Resource-Policy': 'cross-origin'
+      });
+      return res.send(photo.content);
+    } catch (error) {
+      handleError(res, error, 'Erro ao buscar a foto:', 'BarberController');
     }
   }
 

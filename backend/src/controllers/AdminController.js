@@ -96,7 +96,7 @@ class AdminController {
         availableDays,
         startTime,
         endTime,
-        photoUrl // Aqui guardamos o Base64 da imagem
+        photo: photoUrl
       });
 
       const responsePayload = {
