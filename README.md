@@ -141,6 +141,10 @@ RESET_TOKEN_EXPIRES_MINUTES=30
 
 **Nota**: Se seu MySQL tem senha, adicione em `DB_PASSWORD`
 
+**Horários**: a agenda segue o relógio de Fortaleza, qualquer que seja o fuso do servidor ou do
+banco. No código, use `backend/src/utils/shopTime.js` para saber que dia e que horas são na
+barbearia.
+
 **Recuperação de senha**: o usuário pede o link em `/recover`, recebe um e-mail com um
 link para `/reset-password?token=...` e define a nova senha. O token fica salvo em hash
 (SHA-256) na tabela `password_resets`, expira em 30 minutos e é de uso único.

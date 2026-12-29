@@ -1,7 +1,8 @@
 const Appointment = require('../models/Appointment');
 const Service = require('../models/Service');
 const AppError = require('../utils/AppError');
-const { slotOf, startOf } = require('../utils/scheduleHelper');
+const { slotOf } = require('../utils/scheduleHelper');
+const { startOf } = require('../utils/shopTime');
 const { isDate, isId, isTime } = require('../utils/validation');
 
 function assertFuture({ date, time }) {
