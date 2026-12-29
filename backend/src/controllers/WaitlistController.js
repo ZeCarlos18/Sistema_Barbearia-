@@ -4,6 +4,7 @@ const Service = require('../models/Service');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { handleError } = require('../utils/errorHandler');
+const { withTransaction } = require('../utils/withTransaction');
 
 class WaitlistController {
   // ─── CLIENT ENDPOINTS ────────────────────────────────────────────────────────
@@ -128,15 +129,18 @@ class WaitlistController {
         return res.status(409).json({ success: false, message: 'Este horário foi ocupado por outro cliente.' });
       }
 
-      const newAppointment = await Appointment.create({
-        userId: entry.user_id,
-        barberId: entry.barber_id,
-        serviceId: entry.service_id,
-        date: dateStr,
-        time: timeStr
-      });
+      const newAppointment = await withTransaction(async (connection) => {
+        const appointment = await Appointment.create({
+          userId: entry.user_id,
+          barberId: entry.barber_id,
+          serviceId: entry.service_id,
+          date: dateStr,
+          time: timeStr
+        }, connection);
 
-      await Waitlist.updateStatus(id, 'converted');
+        await Waitlist.updateStatus(id, 'converted', connection);
+        return appointment;
+      });
 
       res.status(201).json({
         success: true,
@@ -157,28 +161,30 @@ class WaitlistController {
       if (entry.user_id !== req.userId) return res.status(403).json({ success: false, message: 'Acesso negado' });
       if (entry.status !== 'notified') return res.status(409).json({ success: false, message: 'Esta entrada não pode ser recusada no momento.' });
 
-      await Waitlist.updateStatus(id, 'cancelled');
-
       const dateStr = entry.date instanceof Date ? entry.date.toISOString().split('T')[0] : String(entry.date);
       const timeStr = typeof entry.time === 'string'
         ? entry.time.substring(0, 5)
         : `${String(entry.time.getHours()).padStart(2, '0')}:${String(entry.time.getMinutes()).padStart(2, '0')}`;
 
       const timeoutMinutes = parseInt(process.env.WAITLIST_TIMEOUT_MINUTES) || 15;
-      const next = await Waitlist.getFirstWaiting(entry.barber_id, dateStr, timeStr);
-      if (next) {
-        await Waitlist.notifyEntry(next.id);
-        await Notification.create({
-          userId: next.user_id,
-          barberId: entry.barber_id,
-          type: 'waitlist_notified',
-          channel: 'push',
-          title: 'Sua vez na fila de espera!',
-          message: `Uma vaga abriu para as ${timeStr} do dia ${dateStr}. Você tem ${timeoutMinutes} minutos para confirmar.`,
-          relatedAppointmentId: null,
-          status: 'unread'
-        });
-      }
+      await withTransaction(async (connection) => {
+        await Waitlist.updateStatus(id, 'cancelled', connection);
+
+        const next = await Waitlist.getFirstWaiting(entry.barber_id, dateStr, timeStr, connection);
+        if (next) {
+          await Waitlist.notifyEntry(next.id, connection);
+          await Notification.create({
+            userId: next.user_id,
+            barberId: entry.barber_id,
+            type: 'waitlist_notified',
+            channel: 'push',
+            title: 'Sua vez na fila de espera!',
+            message: `Uma vaga abriu para as ${timeStr} do dia ${dateStr}. Você tem ${timeoutMinutes} minutos para confirmar.`,
+            relatedAppointmentId: null,
+            status: 'unread'
+          }, connection);
+        }
+      });
 
       res.json({ success: true, message: 'Vaga recusada. O próximo da fila foi notificado.' });
     } catch (error) {

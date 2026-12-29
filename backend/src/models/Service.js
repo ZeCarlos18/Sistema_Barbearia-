@@ -8,26 +8,20 @@ class Service {
    */
   static async create(serviceData) {
     const { name, description, price, duration } = serviceData;
-    
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        'INSERT INTO services (name, description, price, duration, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())',
-        [name, description, price, duration]
-      );
-      
-      return {
-        id: result.insertId,
-        name,
-        description,
-        price,
-        duration,
-        createdAt: new Date()
-      };
-    } finally {
-      connection.release();
-    }
+
+    const [result] = await pool.query(
+      'INSERT INTO services (name, description, price, duration, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())',
+      [name, description, price, duration]
+    );
+
+    return {
+      id: result.insertId,
+      name,
+      description,
+      price,
+      duration,
+      createdAt: new Date()
+    };
   }
 
   /**
@@ -35,37 +29,26 @@ class Service {
    * @returns {Array} Lista de serviços
    */
   static async findAll() {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [rows] = await connection.query(
-        'SELECT * FROM services ORDER BY name ASC'
-      );
-      
-      return rows;
-    } finally {
-      connection.release();
-    }
+    const [rows] = await pool.query(
+      'SELECT * FROM services ORDER BY name ASC'
+    );
+
+    return rows;
   }
 
   /**
    * Buscar serviço por ID
    * @param {Number} id - ID do serviço
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do serviço ou null
    */
-  static async findById(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [rows] = await connection.query(
-        'SELECT * FROM services WHERE id = ?',
-        [id]
-      );
-      
-      return rows.length > 0 ? rows[0] : null;
-    } finally {
-      connection.release();
-    }
+  static async findById(id, db = pool) {
+    const [rows] = await db.query(
+      'SELECT * FROM services WHERE id = ?',
+      [id]
+    );
+
+    return rows.length > 0 ? rows[0] : null;
   }
 
   /**
@@ -76,23 +59,17 @@ class Service {
    */
   static async update(id, serviceData) {
     const { name, description, price, duration } = serviceData;
-    
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        'UPDATE services SET name = ?, description = ?, price = ?, duration = ?, updated_at = NOW() WHERE id = ?',
-        [name, description, price, duration, id]
-      );
-      
-      if (result.affectedRows === 0) {
-        return null;
-      }
-      
-      return await this.findById(id);
-    } finally {
-      connection.release();
+
+    const [result] = await pool.query(
+      'UPDATE services SET name = ?, description = ?, price = ?, duration = ?, updated_at = NOW() WHERE id = ?',
+      [name, description, price, duration, id]
+    );
+
+    if (result.affectedRows === 0) {
+      return null;
     }
+
+    return await this.findById(id);
   }
 
   /**
@@ -101,18 +78,12 @@ class Service {
    * @returns {Boolean} True se deletado com sucesso
    */
   static async delete(id) {
-    const connection = await pool.getConnection();
-    
-    try {
-      const [result] = await connection.query(
-        'DELETE FROM services WHERE id = ?',
-        [id]
-      );
-      
-      return result.affectedRows > 0;
-    } finally {
-      connection.release();
-    }
+    const [result] = await pool.query(
+      'DELETE FROM services WHERE id = ?',
+      [id]
+    );
+
+    return result.affectedRows > 0;
   }
 }
 

@@ -2,6 +2,7 @@ const Unavailability = require('../models/Unavailability');
 const Notification = require('../models/Notification');
 const Appointment = require('../models/Appointment');
 const { handleError } = require('../utils/errorHandler');
+const { withTransaction } = require('../utils/withTransaction');
 
 class UnavailabilityController {
   static async create(req, res) {
@@ -38,18 +39,20 @@ class UnavailabilityController {
         endTime
       );
 
-      if (conflictingAppointments.length > 0) {
-        await UnavailabilityController.handleConflictingAppointments(barberId, conflictingAppointments, action);
-      }
+      const unavailability = await withTransaction(async (connection) => {
+        if (conflictingAppointments.length > 0) {
+          await UnavailabilityController.handleConflictingAppointments(barberId, conflictingAppointments, action, connection);
+        }
 
-      const unavailability = await Unavailability.create({
-        barberId,
-        startDate,
-        endDate,
-        startTime,
-        endTime,
-        reason,
-        action
+        return Unavailability.create({
+          barberId,
+          startDate,
+          endDate,
+          startTime,
+          endTime,
+          reason,
+          action
+        }, connection);
       });
 
       res.status(201).json({
@@ -62,13 +65,13 @@ class UnavailabilityController {
     }
   }
 
-  static async handleConflictingAppointments(barberId, appointments, action) {
+  static async handleConflictingAppointments(barberId, appointments, action, connection) {
     for (const apt of appointments) {
       const dateStr = apt.date instanceof Date ? apt.date.toISOString().split('T')[0] : apt.date;
       const timeStr = typeof apt.time === 'string' ? apt.time.substring(0, 5) : apt.time;
       
       if (action === 'auto_cancel') {
-        await Appointment.updateStatus(apt.id, 'cancelled');
+        await Appointment.updateStatus(apt.id, 'cancelled', connection);
         await Notification.create({
           userId: apt.user_id,
           barberId,
@@ -76,7 +79,7 @@ class UnavailabilityController {
           title: 'Seu agendamento foi cancelado',
           message: `Infelizmente, seu agendamento de ${apt.service_name} em ${dateStr} às ${timeStr} foi cancelado. Status do agendamento: cancelado. Entraremos em contato em breve para remarcação.`,
           relatedAppointmentId: apt.id
-        });
+        }, connection);
       } else if (action === 'suggest_reschedule') {
         await Notification.create({
           userId: apt.user_id,
@@ -85,7 +88,7 @@ class UnavailabilityController {
           title: 'Sugestão de remarcação',
           message: `Seu agendamento de ${apt.service_name} em ${dateStr} às ${timeStr} precisa ser remarcado. Status do agendamento: confirmado (aguardando sua ação). Acesse o app para escolher uma nova data ou contacte o barbeiro.`,
           relatedAppointmentId: apt.id
-        });
+        }, connection);
       } else if (action === 'maintenance_warning') {
         await Notification.create({
           userId: apt.user_id,
@@ -94,7 +97,7 @@ class UnavailabilityController {
           title: 'Aviso importante',
           message: `Seu agendamento de ${apt.service_name} em ${dateStr} às ${timeStr} está mantido. Status do agendamento: confirmado. O barbeiro em breve entrará em contato com você.`,
           relatedAppointmentId: apt.id
-        });
+        }, connection);
       }
     }
   }

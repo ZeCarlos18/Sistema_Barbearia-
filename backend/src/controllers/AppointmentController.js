@@ -6,6 +6,7 @@ const User = require('../models/User');
 const BarberAvailability = require('../models/BarberAvailability');
 const Unavailability = require('../models/Unavailability');
 const { handleError } = require('../utils/errorHandler')
+const { withTransaction } = require('../utils/withTransaction');
 const { normalizeTimeValue, generateTimeSlots, buildUnavailabilityBlocks } = require('../utils/scheduleHelper');
 
 // ---- Auxiliares para o Registro Manual de Agendamento (RF26) ----
@@ -302,28 +303,32 @@ class AppointmentController {
         return res.status(409).json({ success: false, message: 'Não é possível cancelar com menos de 24 horas de antecedência.' });
       }
 
-      const canceledAppointment = await Appointment.updateStatus(id, 'cancelled');
-
-      // Notificar o próximo na fila de espera para este slot
       const appointmentTime = typeof appointment.time === 'string'
         ? appointment.time.substring(0, 5)
         : `${String(appointment.time.getHours()).padStart(2, '0')}:${String(appointment.time.getMinutes()).padStart(2, '0')}`;
 
-      const nextInQueue = await Waitlist.getFirstWaiting(appointment.barber_id, dateStr, appointmentTime);
-      if (nextInQueue) {
-        const timeoutMinutes = parseInt(process.env.WAITLIST_TIMEOUT_MINUTES) || 15;
-        await Waitlist.notifyEntry(nextInQueue.id);
-        await Notification.create({
-          userId: nextInQueue.user_id,
-          barberId: appointment.barber_id,
-          type: 'waitlist_notified',
-          channel: 'push',
-          title: 'Sua vez na fila de espera!',
-          message: `Uma vaga abriu para as ${appointmentTime} do dia ${dateStr}. Você tem ${timeoutMinutes} minutos para confirmar ou recusar.`,
-          relatedAppointmentId: null,
-          status: 'unread'
-        });
-      }
+      const canceledAppointment = await withTransaction(async (connection) => {
+        const canceled = await Appointment.updateStatus(id, 'cancelled', connection);
+
+        // Notificar o próximo na fila de espera para este slot
+        const nextInQueue = await Waitlist.getFirstWaiting(appointment.barber_id, dateStr, appointmentTime, connection);
+        if (nextInQueue) {
+          const timeoutMinutes = parseInt(process.env.WAITLIST_TIMEOUT_MINUTES) || 15;
+          await Waitlist.notifyEntry(nextInQueue.id, connection);
+          await Notification.create({
+            userId: nextInQueue.user_id,
+            barberId: appointment.barber_id,
+            type: 'waitlist_notified',
+            channel: 'push',
+            title: 'Sua vez na fila de espera!',
+            message: `Uma vaga abriu para as ${appointmentTime} do dia ${dateStr}. Você tem ${timeoutMinutes} minutos para confirmar ou recusar.`,
+            relatedAppointmentId: null,
+            status: 'unread'
+          }, connection);
+        }
+
+        return canceled;
+      });
 
       res.json({ success: true, message: 'Agendamento cancelado com sucesso.', data: canceledAppointment });
     } catch (error) {
@@ -466,6 +471,7 @@ class AppointmentController {
 
       // 7. Resolve o cliente (cadastro existente via clientId, ou nome+telefone para cliente sem conta)
       let clientUser;
+      let newClient = null;
       if (clientId) {
         clientUser = await User.findById(clientId);
         if (!clientUser) {
@@ -497,17 +503,22 @@ class AppointmentController {
           }
         }
 
-        const { user } = await User.findOrCreateClient({ name: nameTrim, phone: formattedPhone });
-        clientUser = user;
+        newClient = { name: nameTrim, phone: formattedPhone };
       }
 
-      // 8. Cria o agendamento já com status "confirmed"
-      const appointment = await Appointment.create({
-        userId: clientUser.id,
-        barberId: targetBarberId,
-        serviceId,
-        date,
-        time
+      // 8. Cria o agendamento já com status "confirmed", junto com o cadastro do cliente, se preciso
+      const appointment = await withTransaction(async (connection) => {
+        if (newClient) {
+          ({ user: clientUser } = await User.findOrCreateClient(newClient, connection));
+        }
+
+        return Appointment.create({
+          userId: clientUser.id,
+          barberId: targetBarberId,
+          serviceId,
+          date,
+          time
+        }, connection);
       });
 
       return res.status(201).json({
