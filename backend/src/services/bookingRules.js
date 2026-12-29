@@ -1,5 +1,6 @@
 const Appointment = require('../models/Appointment');
 const Service = require('../models/Service');
+const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { slotOf } = require('../utils/scheduleHelper');
 const { startOf } = require('../utils/shopTime');
@@ -30,6 +31,8 @@ async function validateRequest({ barberId, serviceId, date, time }) {
  * @param {Object} connection - Conexão de withAgenda, com a agenda do cliente reservada
  */
 async function assertClientFree({ userId, date, time, ignoreAppointmentId, message }, connection) {
+  User.assertOpen(await User.findById(userId, connection));
+
   const sameDay = await Appointment.findByUserAndDate(userId, date, connection);
   const busy = sameDay.some((apt) =>
     apt.id !== ignoreAppointmentId && apt.status !== 'cancelled' && slotOf(apt).time === time

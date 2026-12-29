@@ -48,6 +48,12 @@ router.put('/profile',
   UserController.updateProfile
 );
 
+// Excluir a própria conta: { password }. O histórico fica sem identificação, para o faturamento
+router.delete('/profile', authenticate, UserController.deleteAccount);
+
+// Tudo o que o sistema guarda sobre a pessoa, para ela baixar
+router.get('/profile/export', authenticate, UserController.exportData);
+
 // Como a pessoa quer ser lembrada dos agendamentos: { leadTimeMinutes, appReminder, emailReminder }
 router.get('/profile/preferences', authenticate, ReminderPreferenceController.get);
 router.put('/profile/preferences', authenticate, ReminderPreferenceController.update);
