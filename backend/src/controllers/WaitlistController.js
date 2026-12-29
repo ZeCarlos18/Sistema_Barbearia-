@@ -129,11 +129,12 @@ class WaitlistController {
         return res.status(409).json({ success: false, message: 'Este horário foi ocupado por outro cliente.' });
       }
 
+      const service = await Service.findById(entry.service_id);
       const newAppointment = await withTransaction(async (connection) => {
         const appointment = await Appointment.create({
           userId: entry.user_id,
           barberId: entry.barber_id,
-          serviceId: entry.service_id,
+          service,
           date: dateStr,
           time: timeStr
         }, connection);

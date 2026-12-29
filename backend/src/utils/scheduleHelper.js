@@ -1,6 +1,18 @@
 const BUSINESS_START_HOUR = 9;
 const BUSINESS_END_HOUR = 19;
 
+/** "HH:MM" ou "HH:MM:SS" em minutos desde a meia-noite. */
+function toMinutes(time) {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+/** Minutos desde a meia-noite em "HH:MM". */
+function toTime(minutes) {
+  const hours = String(Math.floor(minutes / 60)).padStart(2, '0');
+  return `${hours}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
 /**
  * Normaliza um valor de horário vindo do MySQL (string "HH:MM:SS" ou objeto Date/TIME)
  * para o formato "HH:MM".
@@ -59,6 +71,8 @@ function buildUnavailabilityBlocks(activeUnavailabilities) {
 module.exports = {
   BUSINESS_START_HOUR,
   BUSINESS_END_HOUR,
+  toMinutes,
+  toTime,
   normalizeTimeValue,
   generateTimeSlots,
   buildUnavailabilityBlocks

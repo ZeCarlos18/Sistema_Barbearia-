@@ -111,7 +111,7 @@ class AppointmentController {
       }
 
       // Cria o agendamento
-      const appointment = await Appointment.create({ userId, barberId, serviceId, date, time });
+      const appointment = await Appointment.create({ userId, barberId, service, date, time });
       res.status(201).json({ success: true, data: appointment });
     } catch (error) {
       handleError(res, error, 'Erro ao criar agendamento', 'AppointmentController');
@@ -515,7 +515,7 @@ class AppointmentController {
         return Appointment.create({
           userId: clientUser.id,
           barberId: targetBarberId,
-          serviceId,
+          service,
           date,
           time
         }, connection);

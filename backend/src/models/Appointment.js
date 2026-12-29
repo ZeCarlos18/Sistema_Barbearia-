@@ -1,28 +1,24 @@
 const pool = require('../database');
-const Service = require('./Service');
+const { toMinutes, toTime } = require('../utils/scheduleHelper');
 
 class Appointment {
+  // Fim do atendimento. Os registros anteriores a end_time usam a duração do serviço.
+  static END_TIME = 'COALESCE(a.end_time, ADDTIME(a.time, SEC_TO_TIME(s.duration * 60)))';
+
   /**
    * Criar novo agendamento
-   * @param {Object} appointmentData - Dados do agendamento {userId, barberId, serviceId, date, time}
+   * @param {Object} appointmentData - Dados do agendamento {userId, barberId, service, date, time}
    * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do agendamento criado
    */
   static async create(appointmentData, db = pool) {
-    const { userId, barberId, serviceId, date, time, price: providedPrice } = appointmentData;
-
-    let price = providedPrice;
-    if (price === undefined || price === null) {
-      const service = await Service.findById(serviceId, db);
-      if (!service) {
-        throw new Error('Serviço não encontrado.');
-      }
-      price = service.price;
-    }
+    const { userId, barberId, service, date, time } = appointmentData;
+    const { id: serviceId, price } = service;
+    const endTime = toTime(toMinutes(time) + service.duration);
 
     const [result] = await db.query(
-      "INSERT INTO appointments (user_id, barber_id, service_id, price, date, time, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'confirmed', NOW(), NOW())",
-      [userId, barberId, serviceId, price, date, time]
+      "INSERT INTO appointments (user_id, barber_id, service_id, price, date, time, end_time, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW(), NOW())",
+      [userId, barberId, serviceId, price, date, time, endTime]
     );
 
     return {
@@ -33,6 +29,7 @@ class Appointment {
       price,
       date,
       time,
+      endTime,
       status: 'confirmed',
       createdAt: new Date()
     };
@@ -130,6 +127,24 @@ class Appointment {
         AND STR_TO_DATE(CONCAT(a.date, ' ', a.time), '%Y-%m-%d %H:%i:%s') BETWEEN ? AND ?
       ORDER BY a.date ASC, a.time ASC
     `, [startDateTime, endDateTime]);
+
+    return rows;
+  }
+
+  /**
+   * Buscar os períodos do dia já tomados por agendamentos de um barbeiro
+   * @param {Number} barberId - ID do barbeiro
+   * @param {String} date - Data no formato YYYY-MM-DD
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
+   * @returns {Array} Lista de { start_time, end_time }
+   */
+  static async findBusyPeriods(barberId, date, db = pool) {
+    const [rows] = await db.query(`
+      SELECT a.time AS start_time, ${Appointment.END_TIME} AS end_time
+      FROM appointments a
+      JOIN services s ON a.service_id = s.id
+      WHERE a.barber_id = ? AND a.date = ? AND a.status IN ('pending', 'confirmed', 'completed')
+    `, [barberId, date]);
 
     return rows;
   }
