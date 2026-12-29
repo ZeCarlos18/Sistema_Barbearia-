@@ -19,7 +19,7 @@ async function loadDay(barberId, date, db) {
   const slots = barber.active ? workingSlots(barber, date) : [];
   if (slots.length === 0) return { slots, blocks: [], appointments: [], offers: [] };
 
-  const blocks = await Unavailability.findActiveUnavailabilities(barberId, date, db);
+  const blocks = await Unavailability.findActiveUnavailabilities(barberId, date, null, db);
   const appointments = await Appointment.findBusyPeriods(barberId, date, db);
   const offers = await Waitlist.findOfferedPeriods(barberId, date, db);
 

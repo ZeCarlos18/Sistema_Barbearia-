@@ -1,6 +1,6 @@
 const pool = require('../database');
 const Appointment = require('./Appointment');
-const { blockPeriod, toTime } = require('../utils/scheduleHelper');
+const { blockPeriod, blocksTime, toTime } = require('../utils/scheduleHelper');
 
 class Unavailability {
   static async create(data, db = pool) {
@@ -85,13 +85,13 @@ class Unavailability {
     return result.affectedRows > 0;
   }
 
-  /** Bloqueios do barbeiro que valem na data, os do dia todo e os de parte dele. */
-  static async findActiveUnavailabilities(barberId, date, db = pool) {
+  /** Bloqueios do barbeiro que valem na data e, se `time` vier, que cobrem esse horário. */
+  static async findActiveUnavailabilities(barberId, date, time = null, db = pool) {
     const [rows] = await db.query(
       'SELECT * FROM unavailabilities WHERE barber_id = ? AND start_date <= ? AND end_date >= ?',
       [barberId, date, date]
     );
-    return rows;
+    return time ? rows.filter((block) => blocksTime(block, time)) : rows;
   }
 }
 

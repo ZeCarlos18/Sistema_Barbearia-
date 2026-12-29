@@ -5,7 +5,6 @@ const { handleError } = require('../utils/errorHandler');
 const { withTransaction } = require('../utils/withTransaction');
 const AppError = require('../utils/AppError');
 const { isDate, isTime } = require('../utils/validation');
-const { blocksTime } = require('../utils/scheduleHelper');
 
 /** Confere as datas e horas de um bloqueio. Sem hora, ele vale o dia todo. */
 const validatePeriod = ({ startDate, endDate, startTime, endTime }) => {
@@ -264,8 +263,7 @@ class UnavailabilityController {
         throw new AppError(400, 'VALIDATION_ERROR', 'Data ou horário inválidos.');
       }
 
-      const blocks = await Unavailability.findActiveUnavailabilities(barberId, date);
-      const unavailabilities = blocks.filter((block) => blocksTime(block, time));
+      const unavailabilities = await Unavailability.findActiveUnavailabilities(barberId, date, time);
 
       res.json({
         success: true,
