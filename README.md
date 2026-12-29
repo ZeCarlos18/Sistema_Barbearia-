@@ -267,6 +267,26 @@ npm test           # Executar testes
 
 
 
+## ⏰ Rotinas Automáticas
+
+O servidor confere a cada minuto os lembretes, as ofertas vencidas da fila de espera e os
+atendimentos que terminaram. Com mais de um servidor no mesmo banco, só um faz cada rotina por vez.
+
+Se a hospedagem suspende o servidor por inatividade, as rotinas param com ele. Para evitar isso:
+
+1. Defina `JOBS_SECRET` no servidor, com um texto longo e aleatório.
+2. Em um agendador externo (por exemplo, cron-job.org), programe a cada 5 minutos:
+
+```
+POST https://<endereço da API>/api/jobs/run
+Authorization: Bearer <JOBS_SECRET>
+```
+
+A chamada acorda o servidor e executa o que ficou para trás. A resposta traz `done`, `busy` (outro
+servidor está na rotina) ou `failed` para cada rotina. Sem `JOBS_SECRET`, a rota recusa todo mundo.
+
+---
+
 ## 📄 Documentos Importantes
 
 - [Documento de Visão](https://www.notion.so/Documento-de-Vis-o-334f661c202b804ea8cccdd2d5f397a1?pvs=21)

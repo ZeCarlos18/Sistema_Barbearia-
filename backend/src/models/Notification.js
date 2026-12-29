@@ -47,14 +47,6 @@ class Notification {
     return rows.length > 0 ? rows[0] : null;
   }
 
-  static async findByAppointmentIdAndType(relatedAppointmentId, type) {
-    const [rows] = await pool.query(
-      'SELECT * FROM notifications WHERE related_appointment_id = ? AND type = ? LIMIT 1',
-      [relatedAppointmentId, type]
-    );
-    return rows.length > 0 ? rows[0] : null;
-  }
-
   static async findUnread(userId) {
     const [rows] = await pool.query(
       `${SELECT_WITH_OFFER} WHERE n.user_id = ? AND n.status = 'unread' ORDER BY n.created_at DESC`,
@@ -69,14 +61,6 @@ class Notification {
       [id]
     );
     return true;
-  }
-
-  /** Apagar os lembretes já enviados de um agendamento. */
-  static async deleteReminders(appointmentId, db = pool) {
-    await db.query(
-      "DELETE FROM notifications WHERE related_appointment_id = ? AND type = 'reminder'",
-      [appointmentId]
-    );
   }
 
   static async delete(id) {

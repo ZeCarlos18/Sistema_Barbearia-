@@ -13,15 +13,6 @@ class AppointmentCompletionService {
 
     return Appointment.completeFinishedBefore(toShopTime(Date.now() - WAIT_HOURS * HOUR));
   }
-
-  static startScheduler() {
-    const run = () => this.completeFinished().catch((err) => {
-      console.error('[AppointmentCompletionService] Erro ao concluir atendimentos:', err.message);
-    });
-
-    run();
-    setInterval(run, HOUR);
-  }
 }
 
 module.exports = AppointmentCompletionService;
