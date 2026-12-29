@@ -240,7 +240,7 @@ npm run setup      # 🔧 Cria o banco e aplica as migrações que faltam
 npm run seed       # 🌱 Popula com dados de teste (executar UMA VEZ!)
 npm run dev        # 🚀 Inicia com nodemon (recarregamento automático)
 npm start          # Inicia o servidor em produção
-npm test           # Executar testes (quando implementados)
+npm test           # Testa a API (precisa do MySQL ligado)
 ```
 
 **IMPORTANTE - Ordem de execução:**
@@ -253,6 +253,11 @@ npm test           # Executar testes (quando implementados)
 - `manual/`: muda ou remove o que já existe. É aplicada só pelo `npm run setup`; em um banco com dados, faça um backup antes.
 
 Para mudar a estrutura, crie um arquivo novo com o próximo número. Não edite uma migração já publicada.
+
+**Testes:** ficam em `backend/tests/api/`, um arquivo por assunto, listados em `backend/tests/api.test.js`.
+O `npm test` usa o servidor, o usuário e a senha do `.env`, mas cria um banco só para ele
+(`<DB_NAME>_test`) e o apaga no fim. Nenhum e-mail é enviado, e só funciona com `DB_HOST` local.
+Para rodar uma parte: `npm test -- --test-name-pattern="Fila de espera"`.
 
 ### Frontend (`frontend/`)
 
