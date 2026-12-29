@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const UserController = require('../controllers/UserController');
+const ReminderPreferenceController = require('../controllers/ReminderPreferenceController');
 const { authenticate, requireAdmin } = require('../middlewares/auth');
 
 // Buscar todos os barbeiros (requer login; usado na tela de agendamento)
@@ -50,6 +51,10 @@ router.put('/profile',
   authenticate,
   UserController.updateProfile
 );
+
+// Como a pessoa quer ser lembrada dos agendamentos: { leadTimeMinutes, appReminder, emailReminder }
+router.get('/profile/preferences', authenticate, ReminderPreferenceController.get);
+router.put('/profile/preferences', authenticate, ReminderPreferenceController.update);
 
 // Buscar usuário por ID (dados de outra pessoa: restrito a administradores)
 router.get('/:id', authenticate, requireAdmin, async (req, res) => {
