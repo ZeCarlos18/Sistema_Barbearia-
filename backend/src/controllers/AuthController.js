@@ -65,22 +65,19 @@ static async register(req, res) {
         });
       }
 
-      // 4. Validar telefone único (Não permitir duplicatas)
+      // 4. Validar telefone único. O de um cliente que a barbearia registrou sem conta pode seguir
       const existingPhone = await User.findByPhone(formattedPhone);
-      if (existingPhone) {
+      if (existingPhone && (existingPhone.has_account || existingPhone.role !== 'client')) {
         return res.status(409).json({
           success: false,
           message: 'Este telefone já está registrado no sistema'
         });
       }
 
-      // 5. Criar novo usuário com o telefone formatado
-      const newUser = await User.create({
-        name,
-        email,
-        password,
-        phone: formattedPhone
-      });
+      // 5. Criar novo usuário com o telefone formatado, ou a conta do cadastro que já existe
+      const newUser = existingPhone
+        ? await User.createAccount(existingPhone.id, { name, email, password })
+        : await User.create({ name, email, password, phone: formattedPhone });
 
       return res.status(201).json({
         success: true,
@@ -98,6 +95,13 @@ static async register(req, res) {
         return res.status(409).json({
           success: false,
           message: 'Este email já está registrado no sistema'
+        });
+      }
+
+      if (error.message === 'PHONE_ALREADY_EXISTS') {
+        return res.status(409).json({
+          success: false,
+          message: 'Este telefone já está registrado no sistema'
         });
       }
 
