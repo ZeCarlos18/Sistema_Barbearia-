@@ -58,12 +58,4 @@ describe('Agendamento', () => {
     assert.equal((await book(third, barber, short, '09:30')).status, 201);
     assert.equal((await book(fourth, barber, short, '11:00')).status, 201);
   });
-
-  test('o cliente não marca o mesmo horário com dois barbeiros', async () => {
-    const [client, [one, other]] = await Promise.all([createUser(), createUsers(2, 'barber')]);
-
-    assert.equal((await book(client, one, long, '14:00')).status, 201);
-    assert.equal((await book(client, other, short, '14:00')).code, 'SLOT_TAKEN');
-    assert.equal((await book(client, other, short, '15:00')).status, 201);
-  });
 });

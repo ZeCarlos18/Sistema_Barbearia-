@@ -2,7 +2,7 @@ const Appointment = require('../models/Appointment');
 const Service = require('../models/Service');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
-const { slotOf } = require('../utils/scheduleHelper');
+const { overlaps, toMinutes, toTime } = require('../utils/scheduleHelper');
 const { startOf } = require('../utils/shopTime');
 const { isDate, isId, isTime } = require('../utils/validation');
 
@@ -26,19 +26,32 @@ async function validateRequest({ barberId, serviceId, date, time }) {
 }
 
 /**
- * O cliente pode ter vários agendamentos no dia, mas não dois no mesmo horário
- * @param {Object} request - {userId, date, time, ignoreAppointmentId, message}
+ * O cliente pode ter vários agendamentos no dia, desde que um não se cruze com o outro
+ * @param {Object} request - {userId, date, time, duration, ignoreAppointmentId}. `who` é como a
+ *   mensagem chama o cliente
  * @param {Object} connection - Conexão de withAgenda, com a agenda do cliente reservada
  */
-async function assertClientFree({ userId, date, time, ignoreAppointmentId, message }, connection) {
+async function assertClientFree(
+  { userId, date, time, duration, ignoreAppointmentId, who = 'Você' },
+  connection
+) {
   User.assertOpen(await User.findById(userId, connection));
 
-  const sameDay = await Appointment.findByUserAndDate(userId, date, connection);
-  const busy = sameDay.some((apt) =>
-    apt.id !== ignoreAppointmentId && apt.status !== 'cancelled' && slotOf(apt).time === time
+  const start = toMinutes(time);
+  const periods = (await Appointment.findClientBusyPeriods(userId, date, connection)).map((row) => ({
+    id: row.id,
+    start: toMinutes(row.start_time),
+    end: toMinutes(row.end_time)
+  }));
+  const clash = periods.find((period) =>
+    period.id !== ignoreAppointmentId && overlaps(start, start + duration, period.start, period.end)
   );
-  if (busy) {
-    throw new AppError(409, 'SLOT_TAKEN', message || 'Você já tem um agendamento marcado para este mesmo horário.');
+  if (clash) {
+    throw new AppError(
+      409,
+      'SLOT_TAKEN',
+      `${who} já tem um agendamento das ${toTime(clash.start)} às ${toTime(clash.end)}, que se cruza com este horário.`
+    );
   }
 }
 

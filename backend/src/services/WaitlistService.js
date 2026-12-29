@@ -25,7 +25,7 @@ class WaitlistService {
         throw new AppError(409, 'BARBER_UNAVAILABLE', 'O barbeiro não atende neste dia ou horário.');
       }
 
-      await assertClientFree({ userId, date, time }, connection);
+      await assertClientFree({ userId, date, time, duration: service.duration }, connection);
       if (await Waitlist.findByUserBarberDateTime(userId, barberId, date, time, connection)) {
         throw new AppError(409, 'ALREADY_EXISTS', 'Você já está na fila de espera para este horário.');
       }

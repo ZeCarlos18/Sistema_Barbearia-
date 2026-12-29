@@ -90,7 +90,7 @@ class AppointmentService {
     const service = await validateRequest({ barberId, serviceId, date, time });
 
     return withAgenda([barberId, userId], async (connection) => {
-      await assertClientFree({ userId, date, time }, connection);
+      await assertClientFree({ userId, date, time, duration: service.duration }, connection);
       return this.book({ userId, barberId, service, date, time }, connection);
     });
   }
@@ -125,7 +125,7 @@ class AppointmentService {
 
       try {
         if (offer.expires_at < new Date()) WaitlistService.assertOpenOffer({ status: 'expired' });
-        await assertClientFree({ userId, date, time }, connection);
+        await assertClientFree({ userId, date, time, duration: service.duration }, connection);
 
         const created = await this.book(
           { userId, barberId: entry.barber_id, service, date, time, ignoreOfferId: entry.id },
@@ -251,8 +251,9 @@ class AppointmentService {
         userId,
         date,
         time,
+        duration,
         ignoreAppointmentId: appointment.id,
-        message: isOwner(actor, appointment) ? null : 'O cliente já tem um agendamento neste horário.'
+        who: isOwner(actor, appointment) ? 'Você' : 'O cliente'
       }, connection);
       await AvailabilityService.assertAvailable(
         { barberId, date, time, duration, ignoreAppointmentId: appointment.id },

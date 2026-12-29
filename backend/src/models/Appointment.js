@@ -10,6 +10,18 @@ const rejectTakenSlot = (error) => {
   throw error;
 };
 
+/** Períodos de um dia tomados na agenda de quem está em `column` (barber_id ou user_id). */
+async function findBusy(column, id, date, db) {
+  const [rows] = await db.query(`
+    SELECT a.id, a.time AS start_time, ${Appointment.END_TIME} AS end_time
+    FROM appointments a
+    JOIN services s ON a.service_id = s.id
+    WHERE a.${column} = ? AND a.date = ? AND a.status IN ('pending', 'confirmed', 'completed')
+  `, [id, date]);
+
+  return rows;
+}
+
 class Appointment {
   // Fim do atendimento. Os registros anteriores a end_time usam a duração do serviço.
   static END_TIME = 'COALESCE(a.end_time, ADDTIME(a.time, SEC_TO_TIME(s.duration * 60)))';
@@ -217,15 +229,13 @@ class Appointment {
    * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Array} Lista de { id, start_time, end_time }
    */
-  static async findBusyPeriods(barberId, date, db = pool) {
-    const [rows] = await db.query(`
-      SELECT a.id, a.time AS start_time, ${Appointment.END_TIME} AS end_time
-      FROM appointments a
-      JOIN services s ON a.service_id = s.id
-      WHERE a.barber_id = ? AND a.date = ? AND a.status IN ('pending', 'confirmed', 'completed')
-    `, [barberId, date]);
+  static findBusyPeriods(barberId, date, db = pool) {
+    return findBusy('barber_id', barberId, date, db);
+  }
 
-    return rows;
+  /** O mesmo, para a agenda de um cliente, com qualquer barbeiro. */
+  static findClientBusyPeriods(userId, date, db = pool) {
+    return findBusy('user_id', userId, date, db);
   }
 
   /**
@@ -244,26 +254,6 @@ class Appointment {
       WHERE a.date = ?
       ORDER BY a.time ASC
     `, [date]);
-
-    return rows;
-  }
-
-  /**
-   * Buscar agendamentos de um usuário em uma data específica
-   * @param {Number} userId - ID do usuário
-   * @param {String} date - Data no formato YYYY-MM-DD
-   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
-   * @returns {Array} Lista de agendamentos do usuário na data
-   */
-  static async findByUserAndDate(userId, date, db = pool) {
-    const [rows] = await db.query(`
-      SELECT a.*, b.name as barber_name, s.name as service_name
-      FROM appointments a
-      LEFT JOIN users b ON a.barber_id = b.id
-      LEFT JOIN services s ON a.service_id = s.id
-      WHERE a.user_id = ? AND a.date = ?
-      ORDER BY a.time ASC
-    `, [userId, date]);
 
     return rows;
   }
