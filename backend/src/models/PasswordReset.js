@@ -1,5 +1,7 @@
 const pool = require('../database');
 const crypto = require('crypto');
+const User = require('./User');
+const { withTransaction } = require('../utils/withTransaction');
 
 /**
  * PasswordReset - Tokens de recuperação de senha enviados por e-mail
@@ -31,25 +33,24 @@ class PasswordReset {
     const token = crypto.randomBytes(32).toString('hex');
     const tokenHash = this.hashToken(token);
 
-    const connection = await pool.getConnection();
+    await withTransaction(async (connection) => {
+      await User.lockById(userId, connection);
 
-    try {
-      // Invalida links anteriores ainda válidos: só o mais recente deve funcionar
-      await connection.query(
-        'UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
-        [userId]
-      );
-
-      await connection.query(
+      // O INSERT vem antes do UPDATE para não disputar o índice com pedidos de outros usuários
+      const [result] = await connection.query(
         `INSERT INTO password_resets (user_id, token_hash, expires_at, created_at)
          VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE), NOW())`,
         [userId, tokenHash, expiresInMinutes]
       );
 
-      return token;
-    } finally {
-      connection.release();
-    }
+      // Invalida links anteriores ainda válidos: só o mais recente deve funcionar
+      await connection.query(
+        'UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND id < ? AND used_at IS NULL',
+        [userId, result.insertId]
+      );
+    });
+
+    return token;
   }
 
   /**
@@ -59,44 +60,34 @@ class PasswordReset {
    */
   static async findValidByToken(token) {
     const tokenHash = this.hashToken(token);
-    const connection = await pool.getConnection();
 
-    try {
-      const [rows] = await connection.query(
-        `SELECT pr.id, pr.user_id, u.email, u.name
-         FROM password_resets pr
-         INNER JOIN users u ON u.id = pr.user_id
-         WHERE pr.token_hash = ?
-           AND pr.used_at IS NULL
-           AND pr.expires_at > NOW()
-         LIMIT 1`,
-        [tokenHash]
-      );
+    const [rows] = await pool.query(
+      `SELECT pr.id, pr.user_id, u.email, u.name
+       FROM password_resets pr
+       INNER JOIN users u ON u.id = pr.user_id
+       WHERE pr.token_hash = ?
+         AND pr.used_at IS NULL
+         AND pr.expires_at > NOW()
+       LIMIT 1`,
+      [tokenHash]
+    );
 
-      return rows.length > 0 ? rows[0] : null;
-    } finally {
-      connection.release();
-    }
+    return rows.length > 0 ? rows[0] : null;
   }
 
   /**
    * Marcar um token como utilizado (uso único)
    * @param {Number} id - ID do registro em password_resets
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Boolean}
    */
-  static async markAsUsed(id) {
-    const connection = await pool.getConnection();
+  static async markAsUsed(id, db = pool) {
+    const [result] = await db.query(
+      'UPDATE password_resets SET used_at = NOW() WHERE id = ? AND used_at IS NULL',
+      [id]
+    );
 
-    try {
-      const [result] = await connection.query(
-        'UPDATE password_resets SET used_at = NOW() WHERE id = ? AND used_at IS NULL',
-        [id]
-      );
-
-      return result.affectedRows > 0;
-    } finally {
-      connection.release();
-    }
+    return result.affectedRows > 0;
   }
 
   /**
@@ -106,21 +97,15 @@ class PasswordReset {
    * @returns {Number} quantidade de pedidos feitos dentro da janela
    */
   static async countRecentRequests(userId, windowSeconds = 60) {
-    const connection = await pool.getConnection();
+    const [rows] = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM password_resets
+       WHERE user_id = ?
+         AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)`,
+      [userId, windowSeconds]
+    );
 
-    try {
-      const [rows] = await connection.query(
-        `SELECT COUNT(*) AS total
-         FROM password_resets
-         WHERE user_id = ?
-           AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)`,
-        [userId, windowSeconds]
-      );
-
-      return Number(rows[0]?.total || 0);
-    } finally {
-      connection.release();
-    }
+    return Number(rows[0]?.total || 0);
   }
 
   /**
@@ -128,17 +113,11 @@ class PasswordReset {
    * @returns {Number} quantidade de registros removidos
    */
   static async deleteExpired() {
-    const connection = await pool.getConnection();
+    const [result] = await pool.query(
+      'DELETE FROM password_resets WHERE expires_at < DATE_SUB(NOW(), INTERVAL 7 DAY)'
+    );
 
-    try {
-      const [result] = await connection.query(
-        'DELETE FROM password_resets WHERE expires_at < DATE_SUB(NOW(), INTERVAL 7 DAY)'
-      );
-
-      return result.affectedRows;
-    } finally {
-      connection.release();
-    }
+    return result.affectedRows;
   }
 }
 

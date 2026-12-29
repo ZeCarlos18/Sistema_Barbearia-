@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const { handleError } = require('../utils/errorHandler'); // <-- Importação do utilitário
+const { STRONG_PASSWORD_RULE, isStrongPassword } = require('../utils/passwordPolicy');
 
 class UserController {
   /**
@@ -45,9 +46,8 @@ class UserController {
         const isOldPasswordValid = await User.comparePassword(oldPassword, currentUser.password);
         if (!isOldPasswordValid) return res.status(400).json({ success: false, message: 'Senha antiga incorreta' });
 
-        const passwordRegex = /^(?=.*[A-Z])(?=.*[!@#$%^&*])(?=.{6,})/;
-        if (!passwordRegex.test(newPassword)) {
-          return res.status(400).json({ success: false, message: 'Nova senha deve ter no mínimo 6 caracteres, uma letra maiúscula e um caractere especial' });
+        if (!isStrongPassword(newPassword)) {
+          return res.status(400).json({ success: false, message: `Nova senha ${STRONG_PASSWORD_RULE}` });
         }
         updateData.password = newPassword;
       }
