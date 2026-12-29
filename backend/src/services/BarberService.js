@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Appointment = require('../models/Appointment');
 const BarberAvailability = require('../models/BarberAvailability');
 const AppError = require('../utils/AppError');
+const { shopNow } = require('../utils/shopTime');
 const { withTransaction } = require('../utils/withTransaction');
 
 class BarberService {
@@ -89,14 +90,11 @@ class BarberService {
       return acc + (Number.isFinite(price) ? price : 0);
     }, 0);
 
+    const now = shopNow();
+    const startsAt = ({ date, time }) => `${date} ${time.slice(0, 5)}`;
     const schedule = appointments
-      .filter(apt => apt.status !== 'cancelled')
-      .filter(apt => {
-        const now = new Date();
-        const aptDate = new Date(`${apt.date}T${apt.time}`);
-        return aptDate >= now;
-      })
-      .sort((a, b) => new Date(`${a.date}T${a.time}`) - new Date(`${b.date}T${b.time}`))
+      .filter(apt => apt.status !== 'cancelled' && startsAt(apt) >= startsAt(now))
+      .sort((a, b) => startsAt(a).localeCompare(startsAt(b)))
       .slice(0, 20);
 
     const chartData = {
@@ -114,12 +112,9 @@ class BarberService {
     const cutsMap = new Map();
 
     completedAppointments.forEach(apt => {
-      const dateKey = typeof apt.date === 'object'
-        ? apt.date.toISOString().split('T')[0]
-        : apt.date;
       const price = Number(apt.service_price ?? apt.price ?? 0);
-      revenueMap.set(dateKey, (revenueMap.get(dateKey) || 0) + (Number.isFinite(price) ? price : 0));
-      cutsMap.set(dateKey, (cutsMap.get(dateKey) || 0) + 1);
+      revenueMap.set(apt.date, (revenueMap.get(apt.date) || 0) + (Number.isFinite(price) ? price : 0));
+      cutsMap.set(apt.date, (cutsMap.get(apt.date) || 0) + 1);
     });
 
     Array.from(revenueMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).forEach(([date, value]) => {
@@ -155,7 +150,7 @@ class BarberService {
         userName: apt.user_name,
         serviceName: apt.service_name,
         date: apt.date,
-        time: apt.time,
+        time: apt.time.slice(0, 5),
         status: apt.status,
         price: Number(apt.service_price ?? apt.price ?? 0)
       })),
