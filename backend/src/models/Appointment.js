@@ -119,28 +119,6 @@ class Appointment {
   }
 
   /**
-   * Buscar agendamentos confirmados dentro de um intervalo de data/hora
-   * @param {String} startDateTime - Data/hora inicial no formato YYYY-MM-DD HH:mm:ss
-   * @param {String} endDateTime - Data/hora final no formato YYYY-MM-DD HH:mm:ss
-   * @returns {Array} Lista de agendamentos confirmados
-   */
-  static async findConfirmedBetween(startDateTime, endDateTime) {
-    const [rows] = await pool.query(`
-      SELECT a.*, u.name as user_name, u.email as user_email, b.name as barber_name, s.name as service_name, s.duration as service_duration
-      FROM appointments a
-      LEFT JOIN users u ON a.user_id = u.id
-      LEFT JOIN users b ON a.barber_id = b.id
-      LEFT JOIN services s ON a.service_id = s.id
-      WHERE a.status = 'confirmed'
-        AND a.date BETWEEN DATE(?) AND DATE(?)
-        AND TIMESTAMP(a.date, a.time) BETWEEN ? AND ?
-      ORDER BY a.date ASC, a.time ASC
-    `, [startDateTime, endDateTime, startDateTime, endDateTime]);
-
-    return rows;
-  }
-
-  /**
    * Buscar os períodos do dia já tomados por agendamentos de um barbeiro
    * @param {Number} barberId - ID do barbeiro
    * @param {String} date - Data no formato YYYY-MM-DD

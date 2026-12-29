@@ -1,5 +1,6 @@
 const Appointment = require('../models/Appointment');
 const Notification = require('../models/Notification');
+const Reminder = require('../models/Reminder');
 const Service = require('../models/Service');
 const User = require('../models/User');
 const Waitlist = require('../models/Waitlist');
@@ -265,7 +266,7 @@ class AppointmentService {
       );
 
       // O lembrete já enviado fala do horário antigo; sem ele, o novo horário ganha outro
-      await Notification.deleteReminders(appointment.id, connection);
+      await Reminder.clear(appointment.id, connection);
       if (!isOwner(actor, appointment)) {
         await Notification.create({
           userId,
