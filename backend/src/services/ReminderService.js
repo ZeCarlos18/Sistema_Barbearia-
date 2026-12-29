@@ -50,15 +50,6 @@ class ReminderService {
     });
     if (sent) await Reminder.finishEmail(appointment);
   }
-
-  static startScheduler() {
-    const run = () => this.sendDue().catch((error) => {
-      console.error('[ReminderService] Erro ao enviar lembretes:', error.message);
-    });
-
-    run();
-    setInterval(run, 60 * 1000);
-  }
 }
 
 module.exports = ReminderService;

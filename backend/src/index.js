@@ -16,9 +16,8 @@ const reminderSettingsRoutes = require('./routes/reminderSettingsRoutes');
 const barberAvailabilityRoutes = require('./routes/barberAvailabilityRoutes');
 const barberRoutes = require('./routes/barberRoutes');
 const waitlistRoutes = require('./routes/waitListRoutes');
-const ReminderService = require('./services/ReminderService');
-const WaitlistExpiryService = require('./services/WaitlistExpiryService');
-const AppointmentCompletionService = require('./services/AppointmentCompletionService');
+const jobRoutes = require('./routes/jobRoutes');
+const JobService = require('./services/JobService');
 const { migrate } = require('./utils/migrations');
 
 const app = express();
@@ -93,6 +92,9 @@ app.use('/api/barber', barberRoutes);
 // Rotas de Fila de Espera
 app.use('/api/waitlist', waitlistRoutes);
 
+// Rotinas automáticas, para um agendador externo
+app.use('/api/jobs', jobRoutes);
+
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -130,9 +132,7 @@ const startServer = () => app.listen(PORT, () => {
   console.log(`  GET    /api/admin/barbers/:id - Detalhes barbeiro (requer autenticação)`);
   console.log(`  DELETE /api/admin/barbers/:id - Excluir barbeiro (requer autenticação)`);
   console.log(`  POST   /api/appointments/:id/confirm - Confirmar agendamento`);
-  ReminderService.startScheduler();
-  WaitlistExpiryService.startScheduler();
-  AppointmentCompletionService.startScheduler();
+  JobService.start();
 });
 
 // O banco precisa estar pronto antes do primeiro pedido

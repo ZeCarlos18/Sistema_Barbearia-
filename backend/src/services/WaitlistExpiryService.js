@@ -3,17 +3,6 @@ const WaitlistService = require('./WaitlistService');
 const { withAgenda } = require('./withAgenda');
 
 class WaitlistExpiryService {
-  static startScheduler() {
-    setInterval(async () => {
-      try {
-        await WaitlistExpiryService.processExpiredOffers();
-      } catch (err) {
-        console.error('[WaitlistExpiryService] Erro ao processar fila expirada:', err.message);
-      }
-    }, 60 * 1000);
-    console.log(`⏱️  WaitlistExpiryService iniciado (timeout: ${Waitlist.OFFER_MINUTES} min)`);
-  }
-
   static async processExpiredOffers() {
     for (const entry of await Waitlist.findExpiredNotified()) {
       try {
