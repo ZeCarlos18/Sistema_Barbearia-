@@ -2,6 +2,7 @@ const Appointment = require('../models/Appointment');
 const AppointmentService = require('../services/AppointmentService');
 const AvailabilityService = require('../services/AvailabilityService');
 const AppError = require('../utils/AppError');
+const { parsePage } = require('../utils/pagination');
 const { isDate, isId } = require('../utils/validation');
 const { handleError } = require('../utils/errorHandler');
 
@@ -43,8 +44,8 @@ class AppointmentController {
 
   static async findAll(req, res) {
     try {
-      const appointments = await Appointment.findAll();
-      res.json({ success: true, data: appointments });
+      const appointments = await Appointment.findAll(parsePage(req.query));
+      res.json({ success: true, ...appointments });
     } catch (error) {
       handleError(res, error, 'Erro ao listar agendamentos');
     }
@@ -73,8 +74,8 @@ class AppointmentController {
   static async findMyAppointments(req, res) {
     try {
       if (!req.userId) return res.status(401).json({ success: false, message: 'Usuário não autenticado' });
-      const appointments = await Appointment.findByUserId(req.userId);
-      res.json({ success: true, data: appointments });
+      const appointments = await Appointment.findByUserId(req.userId, parsePage(req.query));
+      res.json({ success: true, ...appointments });
     } catch (error) {
       handleError(res, error, 'Erro ao listar agendamentos do usuário');
     }

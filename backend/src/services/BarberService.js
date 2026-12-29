@@ -4,7 +4,6 @@ const Appointment = require('../models/Appointment');
 const BarberAvailability = require('../models/BarberAvailability');
 const BarberPhoto = require('../models/BarberPhoto');
 const AppError = require('../utils/AppError');
-const { summarizeBilling } = require('../utils/billing');
 const { parsePhoto, photoUrl } = require('../utils/photo');
 const { shopNow } = require('../utils/shopTime');
 const { withTransaction } = require('../utils/withTransaction');
@@ -58,12 +57,7 @@ class BarberService {
                u.active,
                u.created_at,
                MAX(p.hash) AS photo_hash,
-               COUNT(a.id) AS total_appointments,
-               SUM(a.status = 'completed') AS completed_appointments,
-               SUM(a.status = 'confirmed') AS confirmed_appointments,
-               SUM(a.status = 'pending') AS pending_appointments,
-               SUM(a.status = 'cancelled') AS cancelled_appointments,
-               SUM(IF(a.status = 'completed', a.price, 0)) AS total_revenue
+               ${Appointment.TOTALS}
         FROM users u
         LEFT JOIN barber_photos p ON p.barber_id = u.id
         LEFT JOIN appointments a ON a.barber_id = u.id
@@ -80,12 +74,12 @@ class BarberService {
         photoUrl: photoUrl(barber.photo_hash),
         active: Boolean(barber.active),
         createdAt: barber.created_at,
-        totalAppointments: Number(barber.total_appointments || 0),
-        completedAppointments: Number(barber.completed_appointments || 0),
-        confirmedAppointments: Number(barber.confirmed_appointments || 0),
-        pendingAppointments: Number(barber.pending_appointments || 0),
-        cancelledAppointments: Number(barber.cancelled_appointments || 0),
-        totalRevenue: Number(barber.total_revenue || 0)
+        totalAppointments: barber.total,
+        completedAppointments: barber.completed,
+        confirmedAppointments: barber.confirmed,
+        pendingAppointments: barber.pending,
+        cancelledAppointments: barber.cancelled,
+        totalRevenue: barber.billed
       }));
     } finally {
       connection.release();
@@ -98,47 +92,15 @@ class BarberService {
       return null;
     }
 
-    const appointments = await Appointment.findByBarberId(id);
-
-    const totalAppointments = appointments.length;
-    const completedAppointments = appointments.filter(apt => apt.status === 'completed');
-    const confirmedAppointments = appointments.filter(apt => apt.status === 'confirmed');
-    const pendingAppointments = appointments.filter(apt => apt.status === 'pending');
-    const cancelledAppointments = appointments.filter(apt => apt.status === 'cancelled');
-
-    const now = shopNow();
-    const startsAt = ({ date, time }) => `${date} ${time.slice(0, 5)}`;
-    const schedule = appointments
-      .filter(apt => apt.status !== 'cancelled' && startsAt(apt) >= startsAt(now))
-      .sort((a, b) => startsAt(a).localeCompare(startsAt(b)))
-      .slice(0, 20);
+    const { total, completed, confirmed, pending, cancelled, billed } = await Appointment.countOfBarber(id);
+    const schedule = await Appointment.findNextOfBarber(id, shopNow(), 20);
+    const days = await Appointment.findCompletedByDay(id);
 
     const chartData = {
-      appointmentsByStatus: {
-        completed: completedAppointments.length,
-        confirmed: confirmedAppointments.length,
-        pending: pendingAppointments.length,
-        cancelled: cancelledAppointments.length
-      },
-      revenueByDate: {},
-      cutsByDate: {}
+      appointmentsByStatus: { completed, confirmed, pending, cancelled },
+      revenueByDate: Object.fromEntries(days.map((day) => [day.date, day.billed])),
+      cutsByDate: Object.fromEntries(days.map((day) => [day.date, day.cuts]))
     };
-
-    const revenueMap = new Map();
-    const cutsMap = new Map();
-
-    completedAppointments.forEach(apt => {
-      revenueMap.set(apt.date, (revenueMap.get(apt.date) || 0) + Number(apt.price));
-      cutsMap.set(apt.date, (cutsMap.get(apt.date) || 0) + 1);
-    });
-
-    Array.from(revenueMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).forEach(([date, value]) => {
-      chartData.revenueByDate[date] = Number(value.toFixed(2));
-    });
-
-    Array.from(cutsMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).forEach(([date, value]) => {
-      chartData.cutsByDate[date] = value;
-    });
 
     return {
       barber: {
@@ -152,13 +114,13 @@ class BarberService {
         createdAt: barber.created_at
       },
       statistics: {
-        totalAppointments,
-        completedAppointments: completedAppointments.length,
-        confirmedAppointments: confirmedAppointments.length,
-        pendingAppointments: pendingAppointments.length,
-        cancelledAppointments: cancelledAppointments.length,
-        totalRevenue: summarizeBilling(appointments).billed,
-        cutsPerformed: completedAppointments.length
+        totalAppointments: total,
+        completedAppointments: completed,
+        confirmedAppointments: confirmed,
+        pendingAppointments: pending,
+        cancelledAppointments: cancelled,
+        totalRevenue: billed,
+        cutsPerformed: completed
       },
       schedule: schedule.map(apt => ({
         id: apt.id,
@@ -168,7 +130,7 @@ class BarberService {
         date: apt.date,
         time: apt.time.slice(0, 5),
         status: apt.status,
-        price: Number(apt.price)
+        price: apt.price
       })),
       chartData
     };

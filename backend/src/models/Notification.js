@@ -1,5 +1,6 @@
 const pool = require('../database');
 const Waitlist = require('./Waitlist');
+const { findPage } = require('../utils/pagination');
 
 // A oferta da fila traz o prazo para responder; nos demais tipos, os dois campos são nulos
 const SELECT_WITH_OFFER = `
@@ -31,12 +32,18 @@ class Notification {
     };
   }
 
-  static async findByUserId(userId) {
-    const [rows] = await pool.query(
-      `${SELECT_WITH_OFFER} WHERE n.user_id = ? ORDER BY n.created_at DESC`,
-      [userId]
-    );
-    return rows;
+  /**
+   * Buscar as notificações de uma pessoa, da mais nova para a mais antiga
+   * @param {Number} userId - ID do usuário
+   * @param {Object} page - Página pedida, como em parsePage
+   * @returns {Object} { data, meta }, como em findPage
+   */
+  static findByUserId(userId, page) {
+    return findPage({
+      sql: `${SELECT_WITH_OFFER} WHERE n.user_id = ? ORDER BY n.created_at DESC, n.id DESC`,
+      count: 'SELECT COUNT(*) AS total FROM notifications WHERE user_id = ?',
+      params: [userId]
+    }, page);
   }
 
   static async findById(id) {
