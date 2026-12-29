@@ -1,5 +1,7 @@
 const pool = require('../database');
 const crypto = require('crypto');
+const User = require('./User');
+const { withTransaction } = require('../utils/withTransaction');
 
 /**
  * PasswordReset - Tokens de recuperação de senha enviados por e-mail
@@ -31,25 +33,24 @@ class PasswordReset {
     const token = crypto.randomBytes(32).toString('hex');
     const tokenHash = this.hashToken(token);
 
-    const connection = await pool.getConnection();
+    await withTransaction(async (connection) => {
+      await User.lockById(userId, connection);
 
-    try {
-      // Invalida links anteriores ainda válidos: só o mais recente deve funcionar
-      await connection.query(
-        'UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
-        [userId]
-      );
-
-      await connection.query(
+      // O INSERT vem antes do UPDATE para não disputar o índice com pedidos de outros usuários
+      const [result] = await connection.query(
         `INSERT INTO password_resets (user_id, token_hash, expires_at, created_at)
          VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE), NOW())`,
         [userId, tokenHash, expiresInMinutes]
       );
 
-      return token;
-    } finally {
-      connection.release();
-    }
+      // Invalida links anteriores ainda válidos: só o mais recente deve funcionar
+      await connection.query(
+        'UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND id < ? AND used_at IS NULL',
+        [userId, result.insertId]
+      );
+    });
+
+    return token;
   }
 
   /**
@@ -82,21 +83,16 @@ class PasswordReset {
   /**
    * Marcar um token como utilizado (uso único)
    * @param {Number} id - ID do registro em password_resets
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Boolean}
    */
-  static async markAsUsed(id) {
-    const connection = await pool.getConnection();
+  static async markAsUsed(id, db = pool) {
+    const [result] = await db.query(
+      'UPDATE password_resets SET used_at = NOW() WHERE id = ? AND used_at IS NULL',
+      [id]
+    );
 
-    try {
-      const [result] = await connection.query(
-        'UPDATE password_resets SET used_at = NOW() WHERE id = ? AND used_at IS NULL',
-        [id]
-      );
-
-      return result.affectedRows > 0;
-    } finally {
-      connection.release();
-    }
+    return result.affectedRows > 0;
   }
 
   /**

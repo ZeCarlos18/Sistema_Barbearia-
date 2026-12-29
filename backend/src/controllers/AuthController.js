@@ -3,6 +3,7 @@ const PasswordReset = require('../models/PasswordReset');
 const EmailService = require('../services/EmailService');
 const jwt = require('jsonwebtoken');
 const { handleError } = require('../utils/errorHandler');
+const { withTransaction } = require('../utils/withTransaction');
 
 // Validade do link enviado por e-mail (em minutos)
 const RESET_TOKEN_EXPIRES_IN_MINUTES = Number(process.env.RESET_TOKEN_EXPIRES_MINUTES || 30);
@@ -382,20 +383,23 @@ static async register(req, res) {
       }
 
       // Consome o token ANTES de trocar a senha: se duas requisições chegarem juntas,
-      // apenas a primeira consegue marcar o token como usado.
-      const consumed = await PasswordReset.markAsUsed(resetRequest.id);
+      // apenas a primeira consegue marcar o token como usado. Se a troca não se
+      // completar, o token volta a valer.
+      const consumed = await withTransaction(async (connection) => {
+        await User.lockById(resetRequest.user_id, connection);
+
+        if (!await PasswordReset.markAsUsed(resetRequest.id, connection)) return false;
+
+        const updated = await User.updatePasswordByEmail(resetRequest.email, newPassword, connection);
+        if (!updated) throw new Error('PASSWORD_NOT_UPDATED');
+
+        return true;
+      });
+
       if (!consumed) {
         return res.status(400).json({
           success: false,
           message: 'Link de recuperação inválido ou expirado. Solicite um novo.'
-        });
-      }
-
-      const updated = await User.updatePasswordByEmail(resetRequest.email, newPassword);
-      if (!updated) {
-        return res.status(500).json({
-          success: false,
-          message: 'Não foi possível atualizar a senha'
         });
       }
 
@@ -405,6 +409,13 @@ static async register(req, res) {
         redirectUrl: '/login'
       });
     } catch (error) {
+      if (error.message === 'PASSWORD_NOT_UPDATED') {
+        return res.status(500).json({
+          success: false,
+          message: 'Não foi possível atualizar a senha'
+        });
+      }
+
       handleError(res, error, 'Erro ao redefinir senha:', 'AuthController');
     }
   }
