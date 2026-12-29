@@ -8,6 +8,8 @@ const TURN_WAIT_SECONDS = 60;
 const configOf = (group) => ({
   directory: path.join(__dirname, '../../migrations', group),
   tableName: `migrations_${group}`,
+  // O banco pode ter recebido migrações de uma versão mais nova, que esta não conhece
+  disableMigrationsListValidation: true,
   // No MySQL, mudar a estrutura encerra a transação em andamento
   disableTransactions: true
 });
