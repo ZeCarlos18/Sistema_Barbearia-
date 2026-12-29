@@ -1,5 +1,13 @@
 const Service = require('../models/Service');
+const AppError = require('../utils/AppError');
 const { handleError } = require('../utils/errorHandler');
+const { isId } = require('../utils/validation');
+
+const findService = async (id) => {
+  const service = isId(id) ? await Service.findById(id) : null;
+  if (!service) throw new AppError(404, 'NOT_FOUND', 'Serviço não encontrado.');
+  return service;
+};
 
 class ServiceController {
   /**
@@ -94,18 +102,30 @@ class ServiceController {
   }
 
   /**
-   * Deletar serviço
+   * Tirar um serviço da lista ou voltar com ele
+   */
+  static async setActive(req, res) {
+    try {
+      const { active } = req.body;
+      if (typeof active !== 'boolean') {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Informe se o serviço fica ativo.');
+      }
+
+      const { id } = await findService(req.params.id);
+      res.json({ success: true, data: await Service.setActive(id, active) });
+    } catch (error) {
+      handleError(res, error, 'Erro ao mudar a situação do serviço:', 'ServiceController');
+    }
+  }
+
+  /**
+   * Deletar um serviço que nunca foi usado
    */
   static async delete(req, res) {
     try {
-      const { id } = req.params;
-      const deleted = await Service.delete(id);
-
-      if (!deleted) {
-        return res.status(404).json({
-          success: false,
-          message: 'Serviço não encontrado'
-        });
+      const { id } = await findService(req.params.id);
+      if (!(await Service.delete(id))) {
+        throw new AppError(409, 'INVALID_STATUS', 'Este serviço já foi usado e faz parte do histórico. Para tirá-lo da lista, desative-o.');
       }
 
       res.json({

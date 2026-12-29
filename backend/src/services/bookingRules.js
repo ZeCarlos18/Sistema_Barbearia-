@@ -17,7 +17,7 @@ async function validateRequest({ barberId, serviceId, date, time }) {
   }
 
   const service = await Service.findById(serviceId);
-  if (!service) throw new AppError(404, 'NOT_FOUND', 'Serviço não encontrado.');
+  if (!service?.active) throw new AppError(404, 'NOT_FOUND', 'Serviço não encontrado.');
 
   assertFuture({ date, time });
   return service;

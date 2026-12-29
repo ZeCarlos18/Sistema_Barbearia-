@@ -216,31 +216,12 @@ class AdminController {
   /**
    * Excluir barbeiro
    * DELETE /api/admin/barbers/:id
+   * O cadastro só é desativado: os atendimentos e o faturamento dele fazem parte do histórico
    */
   static async deleteBarber(req, res) {
     try {
-      const { id } = req.params;
-
-      // Verificar se o barbeiro existe e é realmente um barbeiro
-      const barber = await User.findById(id);
+      const barber = await BarberService.deactivateBarber(req.params.id);
       if (!barber) {
-        return res.status(404).json({
-          success: false,
-          message: 'Barbeiro não encontrado'
-        });
-      }
-
-      if (barber.role !== 'barber') {
-        return res.status(400).json({
-          success: false,
-          message: 'Este usuário não é um barbeiro'
-        });
-      }
-
-      // Excluir barbeiro
-      const deleted = await User.delete(id);
-
-      if (!deleted) {
         return res.status(404).json({
           success: false,
           message: 'Barbeiro não encontrado'
@@ -249,7 +230,8 @@ class AdminController {
 
       return res.status(200).json({
         success: true,
-        message: 'Barbeiro excluído com sucesso'
+        message: 'Barbeiro excluído com sucesso',
+        barber
       });
     } catch (error) {
       handleError(res, error, 'Erro ao excluir barbeiro:', 'AdminController');

@@ -1,7 +1,7 @@
 const mysql = require('mysql2/promise');
 require('dotenv').config();
 const { buildMysqlConfig } = require('./utils/mysqlConfig');
-const { ensureNoShowStatus, prepareDatabase } = require('./utils/schema');
+const { ensureAppointmentsAreKept, ensureNoShowStatus, prepareDatabase } = require('./utils/schema');
 
 /**
  * Script para inicializar o banco de dados
@@ -115,6 +115,7 @@ async function setupDatabase() {
         description TEXT,
         price DECIMAL(10, 2) NOT NULL,
         duration INT NOT NULL COMMENT 'Duração em minutos',
+        active TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Se o serviço pode ser escolhido',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_name (name)
@@ -141,13 +142,14 @@ async function setupDatabase() {
         INDEX idx_user (user_id),
         INDEX idx_date_barber (date, barber_id),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-        FOREIGN KEY (barber_id) REFERENCES users(id) ON DELETE CASCADE,
-        FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE
+        CONSTRAINT fk_appointments_barber_id FOREIGN KEY (barber_id) REFERENCES users(id) ON DELETE RESTRICT,
+        CONSTRAINT fk_appointments_service_id FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE RESTRICT
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
     console.log('✅ Tabela "appointments" criada/verificada');
 
     await ensureNoShowStatus(connection);
+    await ensureAppointmentsAreKept(connection);
 
     // hidden_from_history (RF28): permite ocultar um corte do histórico do usuário
     // sem apagar o registro administrativo do agendamento.

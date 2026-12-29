@@ -25,19 +25,19 @@ class Service {
   }
 
   /**
-   * Buscar todos os serviços
-   * @returns {Array} Lista de serviços
+   * Buscar os serviços oferecidos hoje
+   * @returns {Array} Lista de serviços ativos
    */
   static async findAll() {
     const [rows] = await pool.query(
-      'SELECT * FROM services ORDER BY name ASC'
+      'SELECT * FROM services WHERE active = 1 ORDER BY name ASC'
     );
 
     return rows;
   }
 
   /**
-   * Buscar serviço por ID
+   * Buscar serviço por ID, ativo ou não
    * @param {Number} id - ID do serviço
    * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do serviço ou null
@@ -73,13 +73,31 @@ class Service {
   }
 
   /**
-   * Deletar serviço
+   * Tirar um serviço da lista ou voltar com ele. Os agendamentos já feitos continuam iguais
    * @param {Number} id - ID do serviço
-   * @returns {Boolean} True se deletado com sucesso
+   * @param {Boolean} active - Se o serviço pode ser escolhido
+   * @returns {Object} Dados do serviço atualizado
+   */
+  static async setActive(id, active) {
+    await pool.query(
+      'UPDATE services SET active = ?, updated_at = NOW() WHERE id = ?',
+      [active, id]
+    );
+
+    return this.findById(id);
+  }
+
+  /**
+   * Deletar um serviço que nunca foi usado
+   * @param {Number} id - ID do serviço
+   * @returns {Boolean} False se houver agendamento ou fila de espera com ele
    */
   static async delete(id) {
     const [result] = await pool.query(
-      'DELETE FROM services WHERE id = ?',
+      `DELETE FROM services
+       WHERE id = ?
+         AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.service_id = services.id)
+         AND NOT EXISTS (SELECT 1 FROM waitlist_entries w WHERE w.service_id = services.id)`,
       [id]
     );
 

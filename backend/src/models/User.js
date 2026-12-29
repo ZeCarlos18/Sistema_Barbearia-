@@ -316,20 +316,6 @@ class User {
 
     return result.affectedRows > 0;
   }
-
-  /**
-   * Excluir usuário por ID
-   * @param {Number} id - ID do usuário
-   * @returns {Boolean} True se excluído, false se não encontrado
-   */
-  static async delete(id) {
-    const [result] = await pool.query(
-      'DELETE FROM users WHERE id = ?',
-      [id]
-    );
-
-    return result.affectedRows > 0;
-  }
 }
 
 module.exports = User;
