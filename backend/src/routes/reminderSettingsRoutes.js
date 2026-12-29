@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const ReminderSettingController = require('../controllers/ReminderSettingController');
-const { authenticate } = require('../middlewares/auth');
+const { authenticate, requireAdmin } = require('../middlewares/auth');
 
-router.get('/', authenticate, ReminderSettingController.get);
-router.put('/', authenticate, ReminderSettingController.update);
+// Configuração geral da barbearia: apenas admin
+router.get('/', authenticate, requireAdmin, ReminderSettingController.get);
+router.put('/', authenticate, requireAdmin, ReminderSettingController.update);
 
 module.exports = router;
