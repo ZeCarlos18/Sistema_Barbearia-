@@ -72,7 +72,7 @@ class UnavailabilityController {
 
         // Um atendimento cancelado pode ter começado antes do bloqueio e liberado essa parte
         if (action === 'auto_cancel') {
-          for (const date of new Set(conflicts.map((apt) => slotOf(apt).date))) {
+          for (const date of new Set(conflicts.map((apt) => apt.date))) {
             await WaitlistService.offerFreeSlots(barberId, date, connection);
           }
         }
@@ -92,8 +92,7 @@ class UnavailabilityController {
 
   static async handleConflictingAppointments(barberId, appointments, action, connection) {
     for (const apt of appointments) {
-      const dateStr = apt.date instanceof Date ? apt.date.toISOString().split('T')[0] : apt.date;
-      const timeStr = typeof apt.time === 'string' ? apt.time.substring(0, 5) : apt.time;
+      const { date: dateStr, time: timeStr } = slotOf(apt);
       
       if (action === 'auto_cancel') {
         await Appointment.updateStatus(apt.id, 'cancelled', connection);

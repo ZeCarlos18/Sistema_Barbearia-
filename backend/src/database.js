@@ -13,8 +13,13 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   // Requisições que podem esperar por uma conexão livre; acima disso, falham na hora
   queueLimit: 100,
-  enableKeepAlive: true
+  enableKeepAlive: true,
+  // Dias da agenda chegam como "YYYY-MM-DD"; os instantes, como created_at, são trocados em UTC
+  dateStrings: ['DATE'],
+  timezone: 'Z'
 });
+
+pool.on('connection', (connection) => connection.query("SET time_zone = '+00:00'"));
 
 // Testar conexão com retry
 let retries = 3;

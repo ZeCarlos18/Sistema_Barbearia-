@@ -4,7 +4,8 @@ const AvailabilityService = require('./AvailabilityService');
 const { assertClientFree, validateRequest } = require('./bookingRules');
 const { withAgenda } = require('./withAgenda');
 const AppError = require('../utils/AppError');
-const { slotOf, startOf } = require('../utils/scheduleHelper');
+const { slotOf } = require('../utils/scheduleHelper');
+const { startOf } = require('../utils/shopTime');
 
 class WaitlistService {
   /** Entrar na fila de um horário ocupado. */

@@ -1,6 +1,7 @@
 const pool = require('../database');
 const AppError = require('../utils/AppError');
 const { toMinutes, toTime } = require('../utils/scheduleHelper');
+const { shopNow } = require('../utils/shopTime');
 
 /** O banco recusa dois atendimentos ativos do mesmo barbeiro no mesmo horário. */
 const rejectTakenSlot = (error) => {
@@ -215,17 +216,12 @@ class Appointment {
       ORDER BY a.date ASC, a.time ASC
     `, [userId]);
 
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-
+    const now = shopNow();
     const past = [];
     const future = [];
 
     rows.forEach(appointment => {
-      const appointmentDate = new Date(appointment.date);
-      appointmentDate.setHours(0, 0, 0, 0);
-
-      if (appointmentDate < now || (appointmentDate.getTime() === now.getTime() && appointment.time < new Date().toTimeString().slice(0, 5))) {
+      if (appointment.date < now.date || (appointment.date === now.date && appointment.time < now.time)) {
         past.push(appointment);
       } else {
         future.push(appointment);

@@ -3,7 +3,7 @@ const AppointmentService = require('../services/AppointmentService');
 const AvailabilityService = require('../services/AvailabilityService');
 const AppError = require('../utils/AppError');
 const { isDate, isId } = require('../utils/validation');
-const { handleError } = require('../utils/errorHandler')
+const { handleError } = require('../utils/errorHandler');
 
 /** Horários livres de um barbeiro numa data, depois de conferir os dois. */
 const findDay = (barberId, date) => {
@@ -307,8 +307,7 @@ class AppointmentController {
 
   static async getBarberSchedule(req, res) {
     try {
-      const { barberId } = req.params;
-      let { date } = req.params;
+      const { barberId, date } = req.params;
 
       if (!barberId) return res.status(400).json({ success: false, message: 'ID do barbeiro é obrigatório' });
       // Verifica autenticação/autorizações: apenas barbeiro dono da agenda ou admin
@@ -317,7 +316,6 @@ class AppointmentController {
       if (req.userRole === 'barber' && String(req.userId) !== String(barberId)) {
         return res.status(403).json({ success: false, message: 'Barbeiro só pode visualizar sua própria agenda' });
       }
-      if (!date) date = new Date().toISOString().split('T')[0];
 
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
         return res.status(400).json({ success: false, message: 'Data inválida' });
@@ -345,6 +343,9 @@ class AppointmentController {
       if (!barberId || !startDate || !endDate) {
         return res.status(400).json({ success: false, message: 'Faltam parâmetros' });
       }
+      if (!isDate(startDate) || !isDate(endDate)) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Data inválida.');
+      }
 
       // Verifica autenticação/autorizações: apenas barbeiro dono da agenda ou admin
       if (!req.userId || !req.userRole) return res.status(401).json({ success: false, message: 'Usuário não autenticado' });
@@ -353,7 +354,7 @@ class AppointmentController {
         return res.status(403).json({ success: false, message: 'Barbeiro só pode visualizar sua própria agenda' });
       }
 
-      if (new Date(startDate) > new Date(endDate)) {
+      if (startDate > endDate) {
         return res.status(400).json({ success: false, message: 'startDate maior que endDate' });
       }
 
@@ -361,9 +362,8 @@ class AppointmentController {
       const appointmentsByDate = {};
       
       appointments.forEach(apt => {
-        const dateStr = apt.date instanceof Date ? apt.date.toISOString().split('T')[0] : apt.date;
-        if (!appointmentsByDate[dateStr]) appointmentsByDate[dateStr] = [];
-        appointmentsByDate[dateStr].push(apt);
+        if (!appointmentsByDate[apt.date]) appointmentsByDate[apt.date] = [];
+        appointmentsByDate[apt.date].push(apt);
       });
 
       res.json({

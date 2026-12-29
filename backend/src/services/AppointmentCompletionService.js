@@ -1,5 +1,5 @@
 const Appointment = require('../models/Appointment');
-const { toDateTime } = require('../utils/scheduleHelper');
+const { toShopTime } = require('../utils/shopTime');
 
 const HOUR = 60 * 60 * 1000;
 // Tempo para o barbeiro marcar a falta antes de o atendimento contar como realizado
@@ -11,7 +11,7 @@ class AppointmentCompletionService {
     // Sem o status de falta no banco, quem não veio contaria como atendido
     if (!(await Appointment.supportsNoShow())) return 0;
 
-    return Appointment.completeFinishedBefore(toDateTime(new Date(Date.now() - WAIT_HOURS * HOUR)));
+    return Appointment.completeFinishedBefore(toShopTime(Date.now() - WAIT_HOURS * HOUR));
   }
 
   static startScheduler() {

@@ -8,7 +8,8 @@ const WaitlistService = require('./WaitlistService');
 const { assertClientFree, assertFuture, validateRequest } = require('./bookingRules');
 const { withAgenda } = require('./withAgenda');
 const AppError = require('../utils/AppError');
-const { slotOf, startOf, toMinutes, toTime } = require('../utils/scheduleHelper');
+const { slotOf, toMinutes, toTime } = require('../utils/scheduleHelper');
+const { startOf } = require('../utils/shopTime');
 const { isDate, isId, isTime } = require('../utils/validation');
 
 const CLIENT_NAME = /^[A-Za-zÀ-ÖØ-öø-ÿ\s]+$/;

@@ -4,6 +4,7 @@ const Unavailability = require('../models/Unavailability');
 const Service = require('../models/Service');
 const Waitlist = require('../models/Waitlist');
 const { handleError } = require('../utils/errorHandler');
+const { shopNow } = require('../utils/shopTime');
 
 class BarberController {
   static async dashboard(req, res) {
@@ -21,14 +22,8 @@ class BarberController {
 
       const appointments = await Appointment.findByBarberId(id);
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const todayAppointments = appointments.filter(apt => {
-        const aptDate = new Date(apt.date);
-        aptDate.setHours(0, 0, 0, 0);
-        return aptDate.getTime() === today.getTime() && apt.status !== 'cancelled';
-      });
+      const { date: today } = shopNow();
+      const todayAppointments = appointments.filter(apt => apt.date === today && apt.status !== 'cancelled');
 
       const expectedAppointments = todayAppointments.filter(apt => apt.status !== 'no_show');
       const dailyProfit = expectedAppointments.reduce((total, appointment) => {
@@ -37,21 +32,15 @@ class BarberController {
         return total + (Number.isFinite(numericValue) ? numericValue : 0);
       }, 0);
 
-      const upcomingAppointments = appointments.filter(apt => {
-        const aptDate = new Date(apt.date);
-        aptDate.setHours(0, 0, 0, 0);
-        return aptDate.getTime() > today.getTime() && apt.status !== 'cancelled';
-      }).slice(0, 10);
+      const upcomingAppointments = appointments
+        .filter(apt => apt.date > today && apt.status !== 'cancelled')
+        .slice(0, 10);
 
       const completedAppointments = appointments.filter(apt => apt.status === 'completed');
       const cancelledAppointments = appointments.filter(apt => apt.status === 'cancelled');
 
       const unavailabilities = await Unavailability.findByBarberId(id);
-      const activeUnavailabilities = unavailabilities.filter(unav => {
-        const startDate = new Date(unav.start_date);
-        const endDate = new Date(unav.end_date);
-        return startDate <= today && endDate >= today;
-      });
+      const activeUnavailabilities = unavailabilities.filter(unav => unav.start_date <= today && unav.end_date >= today);
 
       const services = await Service.findAll();
 
