@@ -25,17 +25,17 @@ async function validateRequest({ barberId, serviceId, date, time }) {
 
 /**
  * O cliente pode ter vários agendamentos no dia, mas não dois no mesmo horário
- * @param {Object} request - {userId, date, time}
+ * @param {Object} request - {userId, date, time, ignoreAppointmentId, message}
  * @param {Object} connection - Conexão de withAgenda, com a agenda do cliente reservada
  */
-async function assertClientFree({ userId, date, time }, connection) {
+async function assertClientFree({ userId, date, time, ignoreAppointmentId, message }, connection) {
   const sameDay = await Appointment.findByUserAndDate(userId, date, connection);
   const busy = sameDay.some((apt) =>
-    apt.status !== 'cancelled' && slotOf(apt).time === time
+    apt.id !== ignoreAppointmentId && apt.status !== 'cancelled' && slotOf(apt).time === time
   );
   if (busy) {
-    throw new AppError(409, 'SLOT_TAKEN', 'Você já tem um agendamento marcado para este mesmo horário.');
+    throw new AppError(409, 'SLOT_TAKEN', message || 'Você já tem um agendamento marcado para este mesmo horário.');
   }
 }
 
-module.exports = { assertClientFree, validateRequest };
+module.exports = { assertClientFree, assertFuture, validateRequest };

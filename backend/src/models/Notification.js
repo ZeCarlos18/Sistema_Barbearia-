@@ -71,6 +71,14 @@ class Notification {
     return true;
   }
 
+  /** Apagar os lembretes já enviados de um agendamento. */
+  static async deleteReminders(appointmentId, db = pool) {
+    await db.query(
+      "DELETE FROM notifications WHERE related_appointment_id = ? AND type = 'reminder'",
+      [appointmentId]
+    );
+  }
+
   static async delete(id) {
     const [result] = await pool.query(
       'DELETE FROM notifications WHERE id = ?',

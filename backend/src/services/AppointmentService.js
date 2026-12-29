@@ -5,11 +5,11 @@ const User = require('../models/User');
 const Waitlist = require('../models/Waitlist');
 const AvailabilityService = require('./AvailabilityService');
 const WaitlistService = require('./WaitlistService');
-const { assertClientFree, validateRequest } = require('./bookingRules');
+const { assertClientFree, assertFuture, validateRequest } = require('./bookingRules');
 const { withAgenda } = require('./withAgenda');
 const AppError = require('../utils/AppError');
-const { slotOf, startOf } = require('../utils/scheduleHelper');
-const { isId } = require('../utils/validation');
+const { slotOf, startOf, toMinutes, toTime } = require('../utils/scheduleHelper');
+const { isDate, isId, isTime } = require('../utils/validation');
 
 const CLIENT_NAME = /^[A-Za-zÀ-ÖØ-öø-ÿ\s]+$/;
 const CLIENT_NOTICE_HOURS = 24;
@@ -53,16 +53,17 @@ function assertCanBecome(status, appointment, message) {
  * Mudar um agendamento com a agenda dele reservada
  * @param {Number} id - ID do agendamento
  * @param {Function} fn - Recebe o agendamento, lido já na vez deste pedido, e a conexão
+ * @param {Object} options - withClient: reserva também a agenda do cliente
  */
-async function onAppointment(id, fn) {
+async function onAppointment(id, fn, { withClient = false } = {}) {
   const load = async (db) => {
     const appointment = isId(id) ? await Appointment.findById(id, db) : null;
     if (!appointment) throw new AppError(404, 'NOT_FOUND', 'Agendamento não encontrado.');
     return appointment;
   };
 
-  const { barber_id: barberId } = await load();
-  return withAgenda([barberId], async (connection) =>
+  const { barber_id: barberId, user_id: userId } = await load();
+  return withAgenda(withClient ? [barberId, userId] : [barberId], async (connection) =>
     fn(await load(connection), connection)
   );
 }
@@ -215,6 +216,69 @@ class AppointmentService {
         `Não é possível ${action} com menos de ${CLIENT_NOTICE_HOURS} horas de antecedência.`
       );
     }
+  }
+
+  /** Mudar a data e a hora do mesmo agendamento. Cliente, barbeiro, serviço e preço ficam iguais. */
+  static async reschedule(id, { date, time }, actor) {
+    if (!isDate(date) || !isTime(time)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Informe data e horário válidos.');
+    }
+    assertFuture({ date, time });
+
+    return onAppointment(id, async (appointment, connection) => {
+      const { barber_id: barberId, user_id: userId } = appointment;
+
+      if (!isManager(actor, appointment) && !isOwner(actor, appointment)) {
+        throw new AppError(403, 'FORBIDDEN', 'Você só pode remarcar seus próprios agendamentos.');
+      }
+      if (!['pending', 'confirmed'].includes(appointment.status)) {
+        throw new AppError(409, 'INVALID_STATUS', 'Este agendamento não pode ser remarcado.');
+      }
+      if (!isManager(actor, appointment)) this.assertClientNotice(appointment, 'remarcar');
+
+      const before = slotOf(appointment);
+      if (before.date === date && before.time === time) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Escolha um horário diferente do atual.');
+      }
+
+      const duration = appointment.end_time
+        ? toMinutes(appointment.end_time) - toMinutes(appointment.time)
+        : appointment.service_duration;
+
+      await assertClientFree({
+        userId,
+        date,
+        time,
+        ignoreAppointmentId: appointment.id,
+        message: isOwner(actor, appointment) ? null : 'O cliente já tem um agendamento neste horário.'
+      }, connection);
+      await AvailabilityService.assertAvailable(
+        { barberId, date, time, duration, ignoreAppointmentId: appointment.id },
+        connection
+      );
+
+      const rescheduled = await Appointment.reschedule(
+        appointment.id,
+        { date, time, endTime: toTime(toMinutes(time) + duration) },
+        connection
+      );
+
+      // O lembrete já enviado fala do horário antigo; sem ele, o novo horário ganha outro
+      await Notification.deleteReminders(appointment.id, connection);
+      if (!isOwner(actor, appointment)) {
+        await Notification.create({
+          userId,
+          barberId,
+          type: 'appointment_rescheduled',
+          title: 'Seu agendamento foi remarcado',
+          message: `Seu agendamento de ${appointment.service_name} com ${appointment.barber_name} mudou de ${before.date} às ${before.time} para ${date} às ${time}.`,
+          relatedAppointmentId: appointment.id
+        }, connection);
+      }
+      await WaitlistService.offerFreeSlots(barberId, before.date, connection);
+
+      return rescheduled;
+    }, { withClient: true });
   }
 }
 

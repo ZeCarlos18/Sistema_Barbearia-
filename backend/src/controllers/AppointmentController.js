@@ -163,6 +163,16 @@ class AppointmentController {
     }
   }
 
+  static async reschedule(req, res) {
+    try {
+      const { date, time } = req.body;
+      const appointment = await AppointmentService.reschedule(req.params.id, { date, time }, actorOf(req));
+      res.json({ success: true, data: appointment });
+    } catch (error) {
+      handleError(res, error, 'Erro ao remarcar agendamento');
+    }
+  }
+
   static async delete(req, res) {
     try {
       const deleted = await Appointment.delete(req.params.id);
