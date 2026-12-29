@@ -135,6 +135,16 @@ class Appointment {
     return rows;
   }
 
+  /** O que summarizeBilling precisa dos agendamentos de um dia, de todos os barbeiros. */
+  static async findForBilling(date) {
+    const [rows] = await pool.query(
+      'SELECT barber_id, date, time, status, price FROM appointments WHERE date = ?',
+      [date]
+    );
+
+    return rows;
+  }
+
   /** Agendamentos não cancelados de um barbeiro num dia. */
   static async findBarberDay(barberId, date) {
     const [rows] = await pool.query(`

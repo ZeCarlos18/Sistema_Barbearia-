@@ -9,6 +9,16 @@ const { authenticate, requireAdmin } = require('../middlewares/auth');
  */
 
 /**
+ * Resumo do dia da barbearia, no total e por barbeiro
+ * GET /api/admin/summary?date=YYYY-MM-DD
+ */
+router.get('/summary',
+  authenticate,
+  requireAdmin,
+  AdminController.getSummary
+);
+
+/**
  * Criar novo barbeiro
  */
 router.post('/barbers',
