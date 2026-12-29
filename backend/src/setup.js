@@ -1,7 +1,7 @@
 const mysql = require('mysql2/promise');
 require('dotenv').config();
 const { buildMysqlConfig } = require('./utils/mysqlConfig');
-const { ensureAppointmentEndTime } = require('./utils/schema');
+const { prepareDatabase } = require('./utils/schema');
 
 /**
  * Script para inicializar o banco de dados
@@ -147,7 +147,7 @@ async function setupDatabase() {
     `);
     console.log('✅ Tabela "appointments" criada/verificada');
 
-    await ensureAppointmentEndTime(connection);
+    await prepareDatabase(connection);
 
     // hidden_from_history (RF28): permite ocultar um corte do histórico do usuário
     // sem apagar o registro administrativo do agendamento.

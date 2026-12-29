@@ -19,7 +19,7 @@ const waitlistRoutes = require('./routes/waitListRoutes');
 const ReminderService = require('./services/ReminderService');
 const WaitlistExpiryService = require('./services/WaitlistExpiryService');
 const createPasswordResetsTable = require('../scripts/create_password_resets_table');
-const { ensureAppointmentEndTime } = require('./utils/schema');
+const { prepareDatabase } = require('./utils/schema');
 
 const app = express();
 
@@ -140,7 +140,5 @@ const startServer = () => app.listen(PORT, () => {
   });
 });
 
-// A coluna precisa existir antes do primeiro pedido, porque a agenda lê e grava o fim do horário
-ensureAppointmentEndTime(db)
-  .catch((err) => console.error('⚠️  Não foi possível verificar/criar appointments.end_time:', err.message))
-  .then(startServer);
+// O banco precisa estar pronto antes do primeiro pedido
+prepareDatabase(db).then(startServer);
