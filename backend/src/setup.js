@@ -1,7 +1,7 @@
 const mysql = require('mysql2/promise');
 require('dotenv').config();
 const { buildMysqlConfig } = require('./utils/mysqlConfig');
-const { prepareDatabase } = require('./utils/schema');
+const { ensureNoShowStatus, prepareDatabase } = require('./utils/schema');
 
 /**
  * Script para inicializar o banco de dados
@@ -133,7 +133,7 @@ async function setupDatabase() {
         date DATE NOT NULL,
         time TIME NOT NULL,
         end_time TIME NULL DEFAULT NULL COMMENT 'Fim do atendimento, pela duração do serviço',
-        status ENUM('pending', 'confirmed', 'completed', 'cancelled') DEFAULT 'pending',
+        status ENUM('pending', 'confirmed', 'completed', 'cancelled', 'no_show') DEFAULT 'pending',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_date (date),
@@ -146,6 +146,8 @@ async function setupDatabase() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
     console.log('✅ Tabela "appointments" criada/verificada');
+
+    await ensureNoShowStatus(connection);
 
     // hidden_from_history (RF28): permite ocultar um corte do histórico do usuário
     // sem apagar o registro administrativo do agendamento.

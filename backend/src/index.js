@@ -19,6 +19,7 @@ const waitlistRoutes = require('./routes/waitListRoutes');
 const ReminderService = require('./services/ReminderService');
 const WaitlistExpiryService = require('./services/WaitlistExpiryService');
 const createPasswordResetsTable = require('../scripts/create_password_resets_table');
+const AppointmentCompletionService = require('./services/AppointmentCompletionService');
 const { prepareDatabase } = require('./utils/schema');
 
 const app = express();
@@ -132,6 +133,7 @@ const startServer = () => app.listen(PORT, () => {
   console.log(`  POST   /api/appointments/:id/confirm - Confirmar agendamento`);
   ReminderService.startScheduler();
   WaitlistExpiryService.startScheduler();
+  AppointmentCompletionService.startScheduler();
 
   // Garante que a tabela de recuperação de senha existe. É seguro rodar em todo
   // boot: usa CREATE TABLE IF NOT EXISTS, então não faz nada se ela já existir.

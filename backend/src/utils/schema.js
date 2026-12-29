@@ -30,6 +30,18 @@ async function ensureNotificationWaitlistEntry(db) {
 }
 
 /**
+ * Aceita o status de falta nos bancos criados antes dele. Muda uma coluna em uso, por isso só roda
+ * no `npm run setup`, e não na partida do servidor.
+ */
+async function ensureNoShowStatus(db) {
+  await db.query(`
+    ALTER TABLE appointments
+      MODIFY COLUMN status
+        ENUM('pending', 'confirmed', 'completed', 'cancelled', 'no_show') DEFAULT 'pending'
+  `);
+}
+
+/**
  * Acrescenta ao banco o que o código espera encontrar. Não altera nenhum registro e não faz nada
  * no que já existe. Se um passo falhar, avisa e segue para os outros.
  * @param {Object} db - Pool ou conexão
@@ -46,4 +58,4 @@ async function prepareDatabase(db) {
   }
 }
 
-module.exports = { prepareDatabase };
+module.exports = { ensureNoShowStatus, prepareDatabase };

@@ -18,6 +18,7 @@ const CLIENT_NOTICE_HOURS = 24;
 const ALLOWED_FROM = {
   confirmed: ['pending', 'confirmed'],
   completed: ['confirmed'],
+  no_show: ['confirmed'],
   cancelled: ['pending', 'confirmed']
 };
 
@@ -143,7 +144,7 @@ class AppointmentService {
   }
 
   /**
-   * Confirmar, concluir ou cancelar. Só o barbeiro do agendamento e o admin
+   * Confirmar, concluir, marcar falta ou cancelar. Só o barbeiro do agendamento e o admin
    * @param {Object} actor - {id, role} de quem fez o pedido
    */
   static async changeStatus(id, status, actor) {
@@ -158,6 +159,9 @@ class AppointmentService {
       if (status === 'cancelled') return this.cancelAppointment(appointment, actor, connection);
 
       assertCanBecome(status, appointment, 'O status atual do agendamento não permite esta mudança.');
+      if (status !== 'confirmed' && startOf(appointment) > new Date()) {
+        throw new AppError(409, 'INVALID_STATUS', 'Este atendimento ainda não começou.');
+      }
 
       return Appointment.updateStatus(id, status, connection);
     });

@@ -73,6 +73,11 @@ function toDate(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Instante de um Date em "YYYY-MM-DD HH:MM:SS", no horário local. */
+function toDateTime(date) {
+  return `${toDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
 /** Data e hora de um registro da agenda em "YYYY-MM-DD" e "HH:MM". */
 function slotOf({ date, time }) {
   return { date: date instanceof Date ? toDate(date) : date, time: time.slice(0, 5) };
@@ -89,6 +94,7 @@ module.exports = {
   SLOT_MINUTES,
   toMinutes,
   toTime,
+  toDateTime,
   slotOf,
   startOf,
   overlaps,

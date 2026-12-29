@@ -209,7 +209,7 @@ class Appointment {
       LEFT JOIN users b ON a.barber_id = b.id
       LEFT JOIN services s ON a.service_id = s.id
       WHERE a.user_id = ?
-        AND a.status IN ('confirmed', 'completed', 'cancelled')
+        AND a.status IN ('confirmed', 'completed', 'cancelled', 'no_show')
         AND (a.hidden_from_history IS NULL OR a.hidden_from_history = 0)
       ORDER BY a.date ASC, a.time ASC
     `, [userId]);
@@ -255,6 +255,28 @@ class Appointment {
     }
 
     return await this.findById(id, db);
+  }
+
+  /** Diz se o banco já aceita o status de falta (no_show). */
+  static async supportsNoShow() {
+    const [[column]] = await pool.query("SHOW COLUMNS FROM appointments LIKE 'status'");
+    return column.Type.includes("'no_show'");
+  }
+
+  /**
+   * Concluir os agendamentos confirmados que terminaram até um momento
+   * @param {String} limit - Data e hora no formato YYYY-MM-DD HH:MM:SS
+   * @returns {Number} Quantos foram concluídos
+   */
+  static async completeFinishedBefore(limit) {
+    const [result] = await pool.query(`
+      UPDATE appointments a
+      JOIN services s ON a.service_id = s.id
+      SET a.status = 'completed', a.updated_at = NOW()
+      WHERE a.status = 'confirmed' AND ADDTIME(TIMESTAMP(a.date), ${Appointment.END_TIME}) <= ?
+    `, [limit]);
+
+    return result.affectedRows;
   }
 
   /**
