@@ -3,6 +3,9 @@ const Appointment = require('../models/Appointment');
 const Service = require('../models/Service');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
+const AppointmentService = require('../services/AppointmentService');
+const AvailabilityService = require('../services/AvailabilityService');
+const AppError = require('../utils/AppError');
 const { handleError } = require('../utils/errorHandler');
 const { withTransaction } = require('../utils/withTransaction');
 
@@ -14,35 +17,21 @@ class WaitlistController {
       const userId = req.userId;
       const { barberId, serviceId, date, time } = req.body;
 
-      if (!userId || !barberId || !serviceId || !date || !time) {
-        return res.status(400).json({ success: false, message: 'Todos os campos são obrigatórios' });
-      }
+      const service = await AppointmentService.validateRequest({ barberId, serviceId, date, time });
 
-      const dateRegex = /^(\d{4})-(\d{2})-(\d{2})$/;
-      const timeRegex = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-      if (!dateRegex.test(date) || !timeRegex.test(time)) {
-        return res.status(400).json({ success: false, message: 'Data ou horário inválidos' });
+      // Só entra na fila de um horário tomado: o livre se agenda, e fora do expediente não há vaga
+      const status = await AvailabilityService.getStatus({ barberId, date, time, duration: service.duration });
+      if (status === 'available') {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Este horário está disponível. Faça o agendamento diretamente.');
       }
-
-      const service = await Service.findById(serviceId);
-      if (!service) {
-        return res.status(404).json({ success: false, message: 'Serviço não encontrado' });
-      }
-
-      // Slot must actually be occupied
-      const occupiedTimes = await Appointment.getOccupiedTimes(barberId, date);
-      const normalizedTime = time.substring(0, 5);
-      if (!occupiedTimes.includes(normalizedTime)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Este horário está disponível. Faça o agendamento diretamente.'
-        });
+      if (status !== 'occupied') {
+        throw new AppError(409, 'BARBER_UNAVAILABLE', 'O barbeiro não atende neste dia ou horário.');
       }
 
       // No conflicting appointment for this user
       const userAppointmentsOnDate = await Appointment.findByUserAndDate(userId, date);
       const hasConflict = userAppointmentsOnDate.some(
-        (apt) => apt.time.startsWith(normalizedTime) && apt.status !== 'cancelled'
+        (apt) => apt.time.startsWith(time) && apt.status !== 'cancelled'
       );
       if (hasConflict) {
         return res.status(409).json({
@@ -52,7 +41,7 @@ class WaitlistController {
       }
 
       // No duplicate waitlist entry
-      const alreadyWaiting = await Waitlist.findByUserBarberDateTime(userId, barberId, date, normalizedTime);
+      const alreadyWaiting = await Waitlist.findByUserBarberDateTime(userId, barberId, date, time);
       if (alreadyWaiting) {
         return res.status(409).json({
           success: false,
@@ -60,7 +49,7 @@ class WaitlistController {
         });
       }
 
-      const entry = await Waitlist.create({ userId, barberId, serviceId, date, time: normalizedTime });
+      const entry = await Waitlist.create({ userId, barberId, serviceId, date, time });
       const position = await Waitlist.getPositionInQueue(entry.id);
 
       res.status(201).json({
@@ -123,24 +112,23 @@ class WaitlistController {
         ? entry.time.substring(0, 5)
         : `${String(entry.time.getHours()).padStart(2, '0')}:${String(entry.time.getMinutes()).padStart(2, '0')}`;
 
-      const occupiedTimes = await Appointment.getOccupiedTimes(entry.barber_id, dateStr);
-      if (occupiedTimes.includes(timeStr)) {
-        await Waitlist.updateStatus(id, 'expired');
-        return res.status(409).json({ success: false, message: 'Este horário foi ocupado por outro cliente.' });
-      }
-
       const service = await Service.findById(entry.service_id);
       const newAppointment = await withTransaction(async (connection) => {
-        const appointment = await Appointment.create({
+        const appointment = await AppointmentService.book({
           userId: entry.user_id,
           barberId: entry.barber_id,
           service,
           date: dateStr,
-          time: timeStr
+          time: timeStr,
+          ignoreOfferId: entry.id
         }, connection);
 
         await Waitlist.updateStatus(id, 'converted', connection);
         return appointment;
+      }).catch(async (error) => {
+        // O horário deixou de estar livre: a oferta não vale mais
+        if (error instanceof AppError) await Waitlist.updateStatus(id, 'expired');
+        throw error;
       });
 
       res.status(201).json({

@@ -1,61 +1,19 @@
 const Appointment = require('../models/Appointment');
-const Service = require('../models/Service');
 const Waitlist = require('../models/Waitlist');
 const Notification = require('../models/Notification');
-const User = require('../models/User');
-const BarberAvailability = require('../models/BarberAvailability');
-const Unavailability = require('../models/Unavailability');
+const AppointmentService = require('../services/AppointmentService');
+const AvailabilityService = require('../services/AvailabilityService');
+const AppError = require('../utils/AppError');
+const { isDate, isId } = require('../utils/validation');
 const { handleError } = require('../utils/errorHandler')
 const { withTransaction } = require('../utils/withTransaction');
-const { normalizeTimeValue, generateTimeSlots, buildUnavailabilityBlocks, blocksTime } = require('../utils/scheduleHelper');
 
-// ---- Auxiliares para o Registro Manual de Agendamento (RF26) ----
-
-/**
- * Faz o parse da coluna users.available_days (armazenada como JSON string, ex: "[1,2,3,4,5]")
- * para um array de números (0=Domingo ... 6=Sábado, mesma convenção do Date.getDay()).
- */
-const parseAvailableDays = (raw) => {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed.map(Number).filter((n) => !Number.isNaN(n));
-  } catch (e) {
-    // Não era JSON válido; tenta formato "1,2,3"
+/** Horários livres de um barbeiro numa data, depois de conferir os dois. */
+const findDay = (barberId, date) => {
+  if (!isId(barberId) || !isDate(date)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Barbeiro ou data inválidos.');
   }
-  if (typeof raw === 'string') {
-    const fallback = raw.split(',').map((s) => Number(s.trim())).filter((n) => !Number.isNaN(n));
-    return fallback.length > 0 ? fallback : null;
-  }
-  return null;
-};
-
-/**
- * Valida se a data/horário escolhidos estão dentro do período de atendimento do barbeiro
- * (dias disponíveis + horário de início/fim configurados em BarberAvailability).
- * Se o barbeiro ainda não configurou essa agenda (valores nulos), não bloqueia.
- */
-const validateBarberWorkingHours = (schedule, date, time) => {
-  if (!schedule) return { ok: true };
-
-  const availableDays = parseAvailableDays(schedule.available_days);
-  if (availableDays && availableDays.length > 0) {
-    const [year, month, day] = date.split('-').map(Number);
-    const weekday = new Date(year, month - 1, day).getDay();
-    if (!availableDays.includes(weekday)) {
-      return { ok: false, message: 'O barbeiro não atende neste dia da semana.' };
-    }
-  }
-
-  const start = normalizeTimeValue(schedule.start_time);
-  const end = normalizeTimeValue(schedule.end_time);
-  if (start && end) {
-    if (time < start || time >= end) {
-      return { ok: false, message: `O barbeiro atende apenas entre ${start} e ${end}.` };
-    }
-  }
-
-  return { ok: true };
+  return AvailabilityService.getDay(barberId, date);
 };
 
 class AppointmentController {
@@ -68,50 +26,15 @@ class AppointmentController {
 
       // O userId sempre vem do token autenticado, nunca do corpo da requisição:
       // isso impede que alguém crie agendamentos em nome de outro usuário.
-      const userId = req.userId;
       const { barberId, serviceId, date, time } = req.body;
+      const appointment = await AppointmentService.createForClient({
+        userId: req.userId,
+        barberId,
+        serviceId,
+        date,
+        time
+      });
 
-      if (!userId || !barberId || !serviceId || !date || !time) {
-        return res.status(400).json({ success: false, message: 'Todos os campos são obrigatórios' });
-      }
-
-      const dateRegex = /^(\d{4})-(\d{2})-(\d{2})$/;
-      const timeRegex = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-
-      if (!dateRegex.test(date) || !timeRegex.test(time)) {
-        return res.status(400).json({ success: false, message: 'Data ou horário inválidos' });
-      }
-
-      const service = await Service.findById(serviceId);
-      if (!service) return res.status(404).json({ success: false, message: 'Serviço não encontrado' });
-
-      // NOVA REGRA: Permite múltiplos agendamentos, mas bloqueia se for no MESMO horário exato
-      const userAppointmentsOnDate = await Appointment.findByUserAndDate(userId, date);
-      const hasConflict = userAppointmentsOnDate.some(
-        (apt) => apt.time.startsWith(time) && apt.status !== 'cancelled'
-      );
-      
-      if (hasConflict) {
-        return res.status(409).json({ success: false, message: 'Você já tem um agendamento marcado para este mesmo horário.' });
-      }
-
-      // Validação de data no passado
-      const [year, month, day] = date.split('-').map(Number);
-      const [hour, minute] = time.split(':').map(Number);
-      const appointmentDateTime = new Date(year, month - 1, day, hour, minute, 0, 0);
-      
-      if (appointmentDateTime <= new Date()) {
-        return res.status(400).json({ success: false, message: 'Não é possível agendar num horário passado.' });
-      }
-
-      // Validação se o barbeiro está livre
-      const occupiedTimes = await Appointment.getOccupiedTimes(barberId, date);
-      if (occupiedTimes.includes(time)) {
-        return res.status(409).json({ success: false, message: 'Horário já está ocupado.' });
-      }
-
-      // Cria o agendamento
-      const appointment = await Appointment.create({ userId, barberId, service, date, time });
       res.status(201).json({ success: true, data: appointment });
     } catch (error) {
       handleError(res, error, 'Erro ao criar agendamento', 'AppointmentController');
@@ -189,13 +112,8 @@ class AppointmentController {
       const { barberId } = req.params;
       const { date } = req.query;
 
-      if (!barberId || !date) {
-        return res.status(400).json({ success: false, message: 'BarberId e date são obrigatórios' });
-      }
-
-      const allTimes = generateTimeSlots();
-      const occupiedTimes = await Appointment.getOccupiedTimes(barberId, date);
-      const availableTimes = allTimes.filter(time => !occupiedTimes.includes(time));
+      const { slots, availableTimes } = await findDay(barberId, date);
+      const occupiedTimes = slots.filter(({ status }) => status === 'occupied').map(({ time }) => time);
 
       res.json({ success: true, data: { barberId, date, availableTimes, occupiedTimes } });
     } catch (error) {
@@ -420,114 +338,20 @@ class AppointmentController {
         targetBarberId = barberId;
       }
 
-      const targetBarber = await User.findById(targetBarberId);
-      if (!targetBarber || targetBarber.role !== 'barber') {
-        return res.status(404).json({ success: false, message: 'Barbeiro não encontrado.' });
-      }
-      if (Number(targetBarber.active) === 0) {
-        return res.status(409).json({ success: false, message: 'Este barbeiro está inativo e não pode receber novos agendamentos.' });
-      }
-
-      // 2. Validação dos campos obrigatórios
-      if (!serviceId || !date || !time) {
-        return res.status(400).json({ success: false, message: 'Serviço, data e horário são obrigatórios.' });
-      }
-
-      const dateRegex = /^(\d{4})-(\d{2})-(\d{2})$/;
-      const timeRegex = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-      if (!dateRegex.test(date) || !timeRegex.test(time)) {
-        return res.status(400).json({ success: false, message: 'Data ou horário inválidos.' });
-      }
-
-      const service = await Service.findById(serviceId);
-      if (!service) return res.status(404).json({ success: false, message: 'Serviço não encontrado.' });
-
-      // 3. Não permite agendar no passado
-      const [year, month, day] = date.split('-').map(Number);
-      const [hour, minute] = time.split(':').map(Number);
-      const appointmentDateTime = new Date(year, month - 1, day, hour, minute, 0, 0);
-      if (appointmentDateTime <= new Date()) {
-        return res.status(400).json({ success: false, message: 'Não é possível agendar em um horário passado.' });
-      }
-
-      // 4. Valida se o horário está dentro do período de atendimento do barbeiro
-      const schedule = await BarberAvailability.getSchedule(targetBarberId);
-      const scheduleCheck = validateBarberWorkingHours(schedule, date, time);
-      if (!scheduleCheck.ok) {
-        return res.status(409).json({ success: false, message: scheduleCheck.message });
-      }
-
-      // 5. Valida indisponibilidades ativas do barbeiro
-      const activeUnavailabilities = await Unavailability.findActiveUnavailabilities(targetBarberId, date);
-      if (activeUnavailabilities.some((block) => blocksTime(block, time))) {
-        return res.status(409).json({ success: false, message: 'O barbeiro está indisponível neste dia/horário.' });
-      }
-
-      // 6. Valida se o horário já está ocupado
-      const occupiedTimes = await Appointment.getOccupiedTimes(targetBarberId, date);
-      if (occupiedTimes.includes(time)) {
-        return res.status(409).json({ success: false, message: 'Este horário já está ocupado na agenda do barbeiro.' });
-      }
-
-      // 7. Resolve o cliente (cadastro existente via clientId, ou nome+telefone para cliente sem conta)
-      let clientUser;
-      let newClient = null;
-      if (clientId) {
-        clientUser = await User.findById(clientId);
-        if (!clientUser) {
-          return res.status(404).json({ success: false, message: 'Cliente informado não encontrado.' });
-        }
-      } else {
-        // Allow creating manual appointment with only client name (phone optional)
-        if (!clientName || !clientName.trim()) {
-          return res.status(400).json({
-            success: false,
-            message: 'Informe o cliente por um cadastro existente (clientId) ou pelo nome.'
-          });
-        }
-
-        const nameTrim = clientName.trim();
-        const nameRegex = /^[A-Za-zÀ-ÖØ-öø-ÿ\s]+$/;
-        if (!nameRegex.test(nameTrim)) {
-          return res.status(400).json({ success: false, message: 'Nome do cliente inválido: utilize apenas letras e espaços.' });
-        }
-
-        let formattedPhone = null;
-        if (clientPhone && String(clientPhone).trim()) {
-          const cleaned = String(clientPhone).replace(/\D/g, '');
-          // Accept phone only if reasonable length; otherwise ignore phone
-          if (cleaned.length >= 10 && cleaned.length <= 11) {
-            formattedPhone = cleaned;
-          } else {
-            formattedPhone = null;
-          }
-        }
-
-        newClient = { name: nameTrim, phone: formattedPhone };
-      }
-
-      // 8. Cria o agendamento já com status "confirmed", junto com o cadastro do cliente, se preciso
-      const appointment = await withTransaction(async (connection) => {
-        if (newClient) {
-          ({ user: clientUser } = await User.findOrCreateClient(newClient, connection));
-        }
-
-        return Appointment.create({
-          userId: clientUser.id,
-          barberId: targetBarberId,
-          service,
-          date,
-          time
-        }, connection);
+      const appointment = await AppointmentService.createManual({
+        barberId: targetBarberId,
+        serviceId,
+        date,
+        time,
+        clientId,
+        clientName,
+        clientPhone
       });
 
       return res.status(201).json({
         success: true,
         message: 'Agendamento manual registrado com sucesso.',
-        data: {
-          ...appointment,
-          client: { id: clientUser.id, name: clientUser.name, phone: clientUser.phone }
-        }
+        data: appointment
       });
     } catch (error) {
       handleError(res, error, 'Erro ao registrar agendamento manual', 'AppointmentController');
@@ -554,29 +378,7 @@ class AppointmentController {
         return res.status(403).json({ success: false, message: 'Barbeiros só podem consultar sua própria agenda.' });
       }
 
-      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        return res.status(400).json({ success: false, message: 'Data inválida.' });
-      }
-
-      const barber = await User.findById(barberId);
-      if (!barber || barber.role !== 'barber') {
-        return res.status(404).json({ success: false, message: 'Barbeiro não encontrado.' });
-      }
-      if (Number(barber.active) === 0) {
-        return res.status(409).json({ success: false, message: 'Barbeiro inativo.' });
-      }
-
-      const schedule = await BarberAvailability.getSchedule(barberId);
-      const occupiedTimes = await Appointment.getOccupiedTimes(barberId, date);
-      const activeUnavailabilities = await Unavailability.findActiveUnavailabilities(barberId, date);
-      const { fullDayBlocked, blockedTimes } = buildUnavailabilityBlocks(activeUnavailabilities);
-
-      const allTimes = generateTimeSlots();
-      const availableTimes = fullDayBlocked ? [] : allTimes.filter((slot) => {
-        if (occupiedTimes.includes(slot)) return false;
-        if (blockedTimes.includes(slot)) return false;
-        return validateBarberWorkingHours(schedule, date, slot).ok;
-      });
+      const { availableTimes } = await findDay(barberId, date);
 
       res.json({ success: true, data: { barberId, date, availableTimes } });
     } catch (error) {

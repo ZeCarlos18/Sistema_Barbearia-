@@ -1,5 +1,6 @@
-const BUSINESS_START_HOUR = 9;
-const BUSINESS_END_HOUR = 19;
+// Horário da barbearia, usado pelo barbeiro que ainda não definiu o próprio
+const OPENING = '09:00';
+const CLOSING = '19:00';
 const SLOT_MINUTES = 30;
 const DAY_MINUTES = 24 * 60;
 
@@ -15,26 +16,34 @@ function toTime(minutes) {
   return `${hours}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
-/**
- * Normaliza um valor de horário vindo do MySQL (string "HH:MM:SS" ou objeto Date/TIME)
- * para o formato "HH:MM".
- */
-function normalizeTimeValue(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'string') return value.substring(0, 5);
-  const hours = String(value.getHours()).padStart(2, '0');
-  const minutes = String(value.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
+/** Diz se dois períodos se cruzam. Um pode começar no minuto em que o outro termina. */
+function overlaps(startA, endA, startB, endB) {
+  return startA < endB && endA > startB;
+}
+
+/** Dias de atendimento (0 = domingo) guardados como "[1,2,3]" ou "1,2,3". */
+function parseAvailableDays(raw) {
+  if (!raw) return [];
+  try {
+    return [JSON.parse(raw)].flat().map(Number);
+  } catch {
+    return raw.split(',').map(Number).filter((day) => !Number.isNaN(day));
+  }
 }
 
 /**
- * Gera a grade de horários de funcionamento da barbearia (9h às 19h, de 30 em 30 minutos)
+ * Horários em que o barbeiro começa atendimentos numa data, de 30 em 30 minutos, em minutos.
+ * Sem dias ou horas definidos, vale o funcionamento da barbearia.
  */
-function generateTimeSlots() {
+function workingSlots(barber, date) {
+  const [year, month, day] = date.split('-').map(Number);
+  const days = parseAvailableDays(barber.available_days);
+  if (days.length > 0 && !days.includes(new Date(year, month - 1, day).getDay())) return [];
+
   const slots = [];
-  for (let hour = BUSINESS_START_HOUR; hour < BUSINESS_END_HOUR; hour++) {
-    slots.push(`${hour.toString().padStart(2, '0')}:00`);
-    slots.push(`${hour.toString().padStart(2, '0')}:30`);
+  const end = toMinutes(barber.end_time || CLOSING);
+  for (let start = toMinutes(barber.start_time || OPENING); start < end; start += SLOT_MINUTES) {
+    slots.push(start);
   }
   return slots;
 }
@@ -57,31 +66,12 @@ function blocksTime(block, time) {
   return moment >= start && moment < end;
 }
 
-/**
- * Constrói a lista de horários bloqueados por indisponibilidades ativas (RF12) de um barbeiro.
- * Retorna { fullDayBlocked, blockedTimes }.
- */
-function buildUnavailabilityBlocks(activeUnavailabilities) {
-  const fullDayBlocked = activeUnavailabilities.some(
-    (u) => u.start_time === null && u.end_time === null
-  );
-
-  const blockedTimes = generateTimeSlots().filter((slot) =>
-    activeUnavailabilities.some((u) => blocksTime(u, slot))
-  );
-
-  return { fullDayBlocked, blockedTimes };
-}
-
 module.exports = {
-  BUSINESS_START_HOUR,
-  BUSINESS_END_HOUR,
   SLOT_MINUTES,
   toMinutes,
   toTime,
-  normalizeTimeValue,
-  generateTimeSlots,
+  overlaps,
+  workingSlots,
   blockPeriod,
-  blocksTime,
-  buildUnavailabilityBlocks
+  blocksTime
 };

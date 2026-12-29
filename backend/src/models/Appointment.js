@@ -150,40 +150,6 @@ class Appointment {
   }
 
   /**
-   * Buscar horários ocupados por barbeiro em uma data específica
-   * Considera apenas agendamentos confirmados ou completados
-   * @param {Number} barberId - ID do barbeiro
-   * @param {String} date - Data no formato YYYY-MM-DD
-   * @returns {Array} Lista de horários ocupados
-   */
-  static async getOccupiedTimes(barberId, date) {
-    try {
-      const [rows] = await pool.query(
-        "SELECT time FROM appointments WHERE barber_id = ? AND date = ? AND status IN ('confirmed', 'completed')",
-        [barberId, date]
-      );
-
-      // Normalizar formato do horário 
-      return rows.map(row => {
-        const time = row.time;
-        if (typeof time === 'string') {
-          return time.substring(0, 5); 
-        }
-        // Se for objeto Date do MySQL
-        const hours = String(time.getHours()).padStart(2, '0');
-        const minutes = String(time.getMinutes()).padStart(2, '0');
-        return `${hours}:${minutes}`;
-      });
-    } catch (error) {
-      if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_TABLE_ERROR') {
-        return [];
-      }
-
-      throw error;
-    }
-  }
-
-  /**
    * Buscar agendamentos por data
    * @param {String} date - Data no formato YYYY-MM-DD
    * @returns {Array} Lista de agendamentos na data

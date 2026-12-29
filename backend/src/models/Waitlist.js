@@ -24,6 +24,17 @@ class Waitlist {
     return rows.length > 0 ? rows[0] : null;
   }
 
+  /** Períodos reservados por ofertas da fila que ainda esperam resposta. */
+  static async findOfferedPeriods(barberId, date, db = pool) {
+    const [rows] = await db.query(`
+      SELECT w.id, w.time AS start_time, ADDTIME(w.time, SEC_TO_TIME(s.duration * 60)) AS end_time
+      FROM waitlist_entries w
+      JOIN services s ON w.service_id = s.id
+      WHERE w.barber_id = ? AND w.date = ? AND w.status = 'notified'
+    `, [barberId, date]);
+    return rows;
+  }
+
   static async findByUserBarberDateTime(userId, barberId, date, time) {
     const [rows] = await pool.query(
       `SELECT * FROM waitlist_entries
