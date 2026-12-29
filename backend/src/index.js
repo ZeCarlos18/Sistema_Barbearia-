@@ -18,6 +18,9 @@ const barberRoutes = require('./routes/barberRoutes');
 const waitlistRoutes = require('./routes/waitListRoutes');
 const jobRoutes = require('./routes/jobRoutes');
 const JobService = require('./services/JobService');
+const { authenticate, requireAdmin } = require('./middlewares/auth');
+const AppError = require('./utils/AppError');
+const { handleError } = require('./utils/errorHandler');
 const { migrate } = require('./utils/migrations');
 
 const app = express();
@@ -27,6 +30,11 @@ const app = express();
 // chame a API diretamente a partir do navegador de um usuário.
 const allowedOrigins = [process.env.FRONTEND_URL, 'http://localhost:3000'].filter(Boolean);
 app.use(cors({ origin: allowedOrigins }));
+
+// Só as rotas que recebem foto, e só depois da sessão, aceitam um corpo maior que o padrão
+const photoBody = bodyParser.json({ limit: '3mb' });
+app.put('/api/barber/:id/avatar', authenticate, photoBody);
+app.post('/api/admin/barbers', authenticate, requireAdmin, photoBody);
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
@@ -104,6 +112,10 @@ app.use((req, res) => {
 
 // Tratamento de erros global
 app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') {
+    return handleError(res, new AppError(413, 'PAYLOAD_TOO_LARGE', 'O envio passa do tamanho permitido.'));
+  }
+
   console.error('Erro:', err);
   res.status(500).json({
     success: false,

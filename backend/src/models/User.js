@@ -1,6 +1,7 @@
 const pool = require('../database');
 const bcryptjs = require('bcryptjs');
 const AppError = require('../utils/AppError');
+const { photoUrl } = require('../utils/photo');
 
 /** Traduz a recusa do banco a um e-mail ou telefone que outra pessoa acabou de usar. */
 const rejectDuplicate = (error) => {
@@ -157,15 +158,20 @@ class User {
    * @returns {Array} Lista de usuários com a role especificada
    */
   static async findByRole(role, options = {}) {
-    let sql = 'SELECT id, name, email, phone, role, active, created_at FROM users WHERE role = ?';
+    let sql = `
+      SELECT u.id, u.name, u.email, u.phone, u.role, u.active, u.created_at, p.hash AS photo_hash
+      FROM users u
+      LEFT JOIN barber_photos p ON p.barber_id = u.id
+      WHERE u.role = ?
+    `;
     const params = [role];
 
     if (role === 'barber' && !options.includeInactive) {
-      sql += ' AND active = 1';
+      sql += ' AND u.active = 1';
     }
 
     const [users] = await pool.query(sql, params);
-    return users;
+    return users.map(({ photo_hash: hash, ...user }) => ({ ...user, photoUrl: photoUrl(hash) }));
   }
 
   static async updateActive(id, active) {
@@ -175,16 +181,6 @@ class User {
     );
 
     return result.affectedRows > 0;
-  }
-
-  /** Trocar a foto de um barbeiro. */
-  static async updateAvatar(id, avatar, db = pool) {
-    await db.query(
-      `INSERT INTO barbers (user_id, photo_url)
-       SELECT id, ? FROM users WHERE id = ? AND role = 'barber'
-       ON DUPLICATE KEY UPDATE photo_url = VALUES(photo_url)`,
-      [avatar, id]
-    );
   }
 
   /**

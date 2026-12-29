@@ -2,30 +2,48 @@ const pool = require('../database');
 const User = require('../models/User');
 const Appointment = require('../models/Appointment');
 const BarberAvailability = require('../models/BarberAvailability');
+const BarberPhoto = require('../models/BarberPhoto');
 const AppError = require('../utils/AppError');
 const { summarizeBilling } = require('../utils/billing');
+const { parsePhoto, photoUrl } = require('../utils/photo');
 const { shopNow } = require('../utils/shopTime');
 const { withTransaction } = require('../utils/withTransaction');
 
 class BarberService {
   /**
    * Cadastrar um barbeiro com a foto e os horários de atendimento dele
-   * @param {Object} data - {name, email, password, phone, photoUrl} e os horários, como em
-   *   BarberAvailability.setSchedule
+   * @param {Object} data - {name, email, password, phone, photo} e os horários, como em
+   *   BarberAvailability.setSchedule. photo é uma data URL, ou vazia
    * @returns {Object} Dados do barbeiro criado
    */
-  static async createBarber({ name, email, password, phone, photoUrl, ...schedule }) {
+  static async createBarber({ name, email, password, phone, photo, ...schedule }) {
+    const picture = photo ? parsePhoto(photo) : null;
+
     try {
       return await withTransaction(async (connection) => {
         const barber = await User.create({ name, email, password, phone, role: 'barber' }, connection);
         await BarberAvailability.setSchedule(barber.id, schedule, connection);
-        if (photoUrl) await User.updateAvatar(barber.id, photoUrl, connection);
-        return barber;
+        const url = picture && (await BarberPhoto.save(barber.id, picture, connection));
+        return { ...barber, photoUrl: url };
       });
     } catch (error) {
       if (!['EMAIL_ALREADY_EXISTS', 'PHONE_ALREADY_EXISTS'].includes(error.message)) throw error;
       throw new AppError(409, 'ALREADY_EXISTS', 'Este e-mail ou telefone já está em uso.');
     }
+  }
+
+  /**
+   * Trocar a foto de um barbeiro
+   * @param {Number} id - ID do barbeiro
+   * @param {String} photo - Data URL da imagem
+   * @returns {String} Endereço da foto
+   */
+  static async updatePhoto(id, photo) {
+    const picture = parsePhoto(photo);
+    const barber = await User.findById(id);
+    if (barber?.role !== 'barber') throw new AppError(404, 'NOT_FOUND', 'Barbeiro não encontrado.');
+
+    return withTransaction((connection) => BarberPhoto.save(barber.id, picture, connection));
   }
 
   static async getAdminBarberList() {
@@ -39,6 +57,7 @@ class BarberService {
                u.role,
                u.active,
                u.created_at,
+               MAX(p.hash) AS photo_hash,
                COUNT(a.id) AS total_appointments,
                SUM(a.status = 'completed') AS completed_appointments,
                SUM(a.status = 'confirmed') AS confirmed_appointments,
@@ -46,6 +65,7 @@ class BarberService {
                SUM(a.status = 'cancelled') AS cancelled_appointments,
                SUM(IF(a.status = 'completed', a.price, 0)) AS total_revenue
         FROM users u
+        LEFT JOIN barber_photos p ON p.barber_id = u.id
         LEFT JOIN appointments a ON a.barber_id = u.id
         WHERE u.role = 'barber'
         GROUP BY u.id
@@ -57,6 +77,7 @@ class BarberService {
         name: barber.name,
         email: barber.email,
         phone: barber.phone,
+        photoUrl: photoUrl(barber.photo_hash),
         active: Boolean(barber.active),
         createdAt: barber.created_at,
         totalAppointments: Number(barber.total_appointments || 0),
@@ -125,6 +146,7 @@ class BarberService {
         name: barber.name,
         email: barber.email,
         phone: barber.phone,
+        photoUrl: await BarberPhoto.findUrl(id),
         role: barber.role,
         active: Boolean(barber.active),
         createdAt: barber.created_at
