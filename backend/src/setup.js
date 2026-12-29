@@ -147,8 +147,6 @@ async function setupDatabase() {
     `);
     console.log('✅ Tabela "appointments" criada/verificada');
 
-    await prepareDatabase(connection);
-
     // hidden_from_history (RF28): permite ocultar um corte do histórico do usuário
     // sem apagar o registro administrativo do agendamento.
     const [hiddenFromHistoryColumn] = await connection.query(`
@@ -198,6 +196,7 @@ async function setupDatabase() {
         title VARCHAR(255) NOT NULL,
         message TEXT NOT NULL,
         related_appointment_id INT,
+        waitlist_entry_id INT NULL DEFAULT NULL COMMENT 'Oferta da fila de espera anunciada',
         status ENUM('unread', 'read') DEFAULT 'unread',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -209,6 +208,8 @@ async function setupDatabase() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
     console.log('✅ Tabela "notifications" criada/verificada');
+
+    await prepareDatabase(connection);
 
     //await connection.query(`ALTER TABLE notifications ADD COLUMN IF NOT EXISTS channel VARCHAR(50) NOT NULL DEFAULT 'push'`);
 

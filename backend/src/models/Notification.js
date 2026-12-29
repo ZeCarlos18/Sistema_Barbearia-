@@ -1,13 +1,21 @@
 const pool = require('../database');
+const Waitlist = require('./Waitlist');
+
+// A oferta da fila traz o prazo para responder; nos demais tipos, os dois campos são nulos
+const SELECT_WITH_OFFER = `
+  SELECT n.*, ${Waitlist.EXPIRES_AT} AS expires_at
+  FROM notifications n
+  LEFT JOIN waitlist_entries w ON w.id = n.waitlist_entry_id
+`;
 
 class Notification {
   static async create(data, db = pool) {
-    const { userId, barberId, type, title, message, relatedAppointmentId, status, channel } = data;
+    const { userId, barberId, type, title, message, relatedAppointmentId, waitlistEntryId, status, channel } = data;
 
     const [result] = await db.query(
-      `INSERT INTO notifications (user_id, barber_id, type, channel, title, message, related_appointment_id, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-      [userId, barberId, type, channel || 'push', title, message, relatedAppointmentId, status || 'unread']
+      `INSERT INTO notifications (user_id, barber_id, type, channel, title, message, related_appointment_id, waitlist_entry_id, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+      [userId, barberId, type, channel || 'push', title, message, relatedAppointmentId, waitlistEntryId, status || 'unread']
     );
 
     return {
@@ -25,7 +33,7 @@ class Notification {
 
   static async findByUserId(userId) {
     const [rows] = await pool.query(
-      'SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC',
+      `${SELECT_WITH_OFFER} WHERE n.user_id = ? ORDER BY n.created_at DESC`,
       [userId]
     );
     return rows;
@@ -49,7 +57,7 @@ class Notification {
 
   static async findUnread(userId) {
     const [rows] = await pool.query(
-      "SELECT * FROM notifications WHERE user_id = ? AND status = 'unread' ORDER BY created_at DESC",
+      `${SELECT_WITH_OFFER} WHERE n.user_id = ? AND n.status = 'unread' ORDER BY n.created_at DESC`,
       [userId]
     );
     return rows;

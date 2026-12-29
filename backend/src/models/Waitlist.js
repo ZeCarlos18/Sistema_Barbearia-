@@ -2,8 +2,14 @@ const pool = require('../database');
 const { withTransaction } = require('../utils/withTransaction');
 
 class Waitlist {
-  static async create({ userId, barberId, serviceId, date, time }) {
-    const [result] = await pool.query(
+  // Tempo que a pessoa tem para responder a uma oferta
+  static OFFER_MINUTES = parseInt(process.env.WAITLIST_TIMEOUT_MINUTES, 10) || 15;
+
+  // Fim do prazo de uma oferta aberta ou já respondida
+  static EXPIRES_AT = `DATE_ADD(w.notified_at, INTERVAL ${Waitlist.OFFER_MINUTES} MINUTE)`;
+
+  static async create({ userId, barberId, serviceId, date, time }, db = pool) {
+    const [result] = await db.query(
       `INSERT INTO waitlist_entries (user_id, barber_id, service_id, date, time, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 'waiting', NOW(), NOW())`,
       [userId, barberId, serviceId, date, time]
@@ -14,7 +20,8 @@ class Waitlist {
   static async findById(id, db = pool) {
     const [rows] = await db.query(`
       SELECT w.*, u.name as user_name, u.email as user_email, u.phone as user_phone,
-             b.name as barber_name, s.name as service_name
+             b.name as barber_name, s.name as service_name,
+             IF(w.status = 'notified', ${Waitlist.EXPIRES_AT}, NULL) AS expires_at
       FROM waitlist_entries w
       LEFT JOIN users u ON w.user_id = u.id
       LEFT JOIN users b ON w.barber_id = b.id
@@ -35,8 +42,8 @@ class Waitlist {
     return rows;
   }
 
-  static async findByUserBarberDateTime(userId, barberId, date, time) {
-    const [rows] = await pool.query(
+  static async findByUserBarberDateTime(userId, barberId, date, time, db = pool) {
+    const [rows] = await db.query(
       `SELECT * FROM waitlist_entries
        WHERE user_id = ? AND barber_id = ? AND date = ? AND time = ?
          AND status IN ('waiting', 'notified')`,
@@ -150,56 +157,10 @@ class Waitlist {
     return manualCount[0].c + countRows[0].ahead + 1;
   }
 
-  static async getFirstWaiting(barberId, date, time, db = pool) {
-    // If any entry has manual_position, use manual ordering
-    const hasManual = await Waitlist._hasManualOrder(db, barberId, date, time);
-    if (hasManual) {
-      const [rows] = await db.query(`
-        SELECT w.*, u.name as user_name, u.email as user_email, u.phone as user_phone
-        FROM waitlist_entries w
-        LEFT JOIN users u ON w.user_id = u.id
-        WHERE w.barber_id = ? AND w.date = ? AND w.time = ? AND w.status = 'waiting'
-          AND w.manual_position IS NOT NULL
-        ORDER BY w.manual_position ASC, w.id ASC
-        LIMIT 1
-      `, [barberId, date, time]);
-      return rows.length > 0 ? rows[0] : null;
-    }
-
-    const priority = await Waitlist.getBarberPriority(barberId, db);
-
-    if (priority === 'haircut_count') {
-      const [rows] = await db.query(`
-        SELECT w.*,
-          u.name as user_name, u.email as user_email, u.phone as user_phone,
-          (SELECT COUNT(*) FROM appointments a
-           WHERE a.user_id = w.user_id AND a.barber_id = w.barber_id
-             AND a.status = 'completed') as haircut_count
-        FROM waitlist_entries w
-        LEFT JOIN users u ON w.user_id = u.id
-        WHERE w.barber_id = ? AND w.date = ? AND w.time = ? AND w.status = 'waiting'
-        ORDER BY haircut_count DESC, w.id ASC
-        LIMIT 1
-      `, [barberId, date, time]);
-      return rows.length > 0 ? rows[0] : null;
-    }
-
-    // Arrival order
-    const [rows] = await db.query(`
-      SELECT w.*, u.name as user_name, u.email as user_email, u.phone as user_phone
-      FROM waitlist_entries w
-      LEFT JOIN users u ON w.user_id = u.id
-      WHERE w.barber_id = ? AND w.date = ? AND w.time = ? AND w.status = 'waiting'
-      ORDER BY w.id ASC
-      LIMIT 1
-    `, [barberId, date, time]);
-    return rows.length > 0 ? rows[0] : null;
-  }
-
   // Rule 4: Full waitlist for barber view — returns ordered list with position, name, time in queue
-  static async getFullWaitlist(barberId, date, time) {
-    const hasManual = await Waitlist._hasManualOrder(pool, barberId, date, time);
-    const priority = await Waitlist.getBarberPriority(barberId);
+  static async getFullWaitlist(barberId, date, time, db = pool) {
+    const hasManual = await Waitlist._hasManualOrder(db, barberId, date, time);
+    const priority = await Waitlist.getBarberPriority(barberId, db);
 
     let orderClause;
     if (hasManual) {
@@ -210,7 +171,7 @@ class Waitlist {
       orderClause = 'w.id ASC';
     }
 
-    const [rows] = await pool.query(`
+    const [rows] = await db.query(`
       SELECT
         w.id,
         w.user_id,
@@ -224,6 +185,7 @@ class Waitlist {
         u.name as user_name,
         u.phone as user_phone,
         s.name as service_name,
+        s.duration as service_duration,
         TIMESTAMPDIFF(MINUTE, w.created_at, NOW()) as minutes_waiting,
         (SELECT COUNT(*) FROM appointments a
          WHERE a.user_id = w.user_id AND a.barber_id = w.barber_id
@@ -239,8 +201,8 @@ class Waitlist {
   }
 
   // Rule 5: Get all time slots that have waiting clients for a barber on a given date
-  static async getWaitlistSlots(barberId, date) {
-    const [rows] = await pool.query(
+  static async getWaitlistSlots(barberId, date, db = pool) {
+    const [rows] = await db.query(
       `SELECT time, COUNT(*) as waiting_count
        FROM waitlist_entries
        WHERE barber_id = ? AND date = ? AND status = 'waiting'
@@ -295,7 +257,8 @@ class Waitlist {
 
   static async findByUserId(userId) {
     const [rows] = await pool.query(`
-      SELECT w.*, b.name as barber_name, s.name as service_name
+      SELECT w.*, b.name as barber_name, s.name as service_name,
+             IF(w.status = 'notified', ${Waitlist.EXPIRES_AT}, NULL) AS expires_at
       FROM waitlist_entries w
       LEFT JOIN users b ON w.barber_id = b.id
       LEFT JOIN services s ON w.service_id = s.id
@@ -313,13 +276,11 @@ class Waitlist {
     return await this.findById(id, db);
   }
 
-  static async findExpiredNotified(timeoutMinutes) {
+  static async findExpiredNotified() {
     const [rows] = await pool.query(`
-      SELECT * FROM waitlist_entries
-      WHERE status = 'notified'
-        AND notified_at IS NOT NULL
-        AND notified_at < DATE_SUB(NOW(), INTERVAL ? MINUTE)
-    `, [timeoutMinutes]);
+      SELECT w.* FROM waitlist_entries w
+      WHERE w.status = 'notified' AND ${Waitlist.EXPIRES_AT} < NOW()
+    `);
     return rows;
   }
 

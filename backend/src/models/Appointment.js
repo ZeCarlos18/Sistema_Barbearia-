@@ -258,15 +258,6 @@ class Appointment {
   }
 
   /**
-   * Cancelar agendamento
-   * @param {Number} id - ID do agendamento
-   * @returns {Boolean} True se cancelado com sucesso
-   */
-  static async cancel(id) {
-    return await this.updateStatus(id, 'cancelled');
-  }
-
-  /**
    * Ocultar um corte do histórico do usuário (RF28)
    * Não remove o registro administrativo: apenas marca hidden_from_history = 1,
    * o que faz o agendamento deixar de aparecer em findByUserId / findPastAndFutureByUserId.

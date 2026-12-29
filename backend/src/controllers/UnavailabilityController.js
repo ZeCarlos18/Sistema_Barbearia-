@@ -3,7 +3,9 @@ const Notification = require('../models/Notification');
 const Appointment = require('../models/Appointment');
 const { handleError } = require('../utils/errorHandler');
 const { withAgenda } = require('../services/withAgenda');
+const WaitlistService = require('../services/WaitlistService');
 const AppError = require('../utils/AppError');
+const { slotOf } = require('../utils/scheduleHelper');
 const { isDate, isId, isTime } = require('../utils/validation');
 
 /** Confere as datas e horas de um bloqueio. Sem hora, ele vale o dia todo. */
@@ -67,6 +69,13 @@ class UnavailabilityController {
           reason,
           action
         }, connection);
+
+        // Um atendimento cancelado pode ter começado antes do bloqueio e liberado essa parte
+        if (action === 'auto_cancel') {
+          for (const date of new Set(conflicts.map((apt) => slotOf(apt).date))) {
+            await WaitlistService.offerFreeSlots(barberId, date, connection);
+          }
+        }
 
         return { unavailability: created, affected: conflicts.length };
       });

@@ -1,12 +1,7 @@
 const Waitlist = require('../models/Waitlist');
-const Appointment = require('../models/Appointment');
-const Service = require('../models/Service');
-const Notification = require('../models/Notification');
 const User = require('../models/User');
 const AppointmentService = require('../services/AppointmentService');
-const AvailabilityService = require('../services/AvailabilityService');
-const { withAgenda } = require('../services/withAgenda');
-const AppError = require('../utils/AppError');
+const WaitlistService = require('../services/WaitlistService');
 const { handleError } = require('../utils/errorHandler');
 
 class WaitlistController {
@@ -14,42 +9,9 @@ class WaitlistController {
 
   static async join(req, res) {
     try {
-      const userId = req.userId;
       const { barberId, serviceId, date, time } = req.body;
 
-      const service = await AppointmentService.validateRequest({ barberId, serviceId, date, time });
-
-      // Só entra na fila de um horário tomado: o livre se agenda, e fora do expediente não há vaga
-      const status = await AvailabilityService.getStatus({ barberId, date, time, duration: service.duration });
-      if (status === 'available') {
-        throw new AppError(400, 'VALIDATION_ERROR', 'Este horário está disponível. Faça o agendamento diretamente.');
-      }
-      if (status !== 'occupied') {
-        throw new AppError(409, 'BARBER_UNAVAILABLE', 'O barbeiro não atende neste dia ou horário.');
-      }
-
-      // No conflicting appointment for this user
-      const userAppointmentsOnDate = await Appointment.findByUserAndDate(userId, date);
-      const hasConflict = userAppointmentsOnDate.some(
-        (apt) => apt.time.startsWith(time) && apt.status !== 'cancelled'
-      );
-      if (hasConflict) {
-        return res.status(409).json({
-          success: false,
-          message: 'Você já tem um agendamento marcado para este horário.'
-        });
-      }
-
-      // No duplicate waitlist entry
-      const alreadyWaiting = await Waitlist.findByUserBarberDateTime(userId, barberId, date, time);
-      if (alreadyWaiting) {
-        return res.status(409).json({
-          success: false,
-          message: 'Você já está na fila de espera para este horário.'
-        });
-      }
-
-      const entry = await Waitlist.create({ userId, barberId, serviceId, date, time });
+      const entry = await WaitlistService.join({ userId: req.userId, barberId, serviceId, date, time });
       const position = await Waitlist.getPositionInQueue(entry.id);
 
       res.status(201).json({
@@ -93,54 +55,12 @@ class WaitlistController {
 
   static async accept(req, res) {
     try {
-      const { id } = req.params;
-      const entry = await Waitlist.findById(id);
-
-      if (!entry) return res.status(404).json({ success: false, message: 'Entrada na fila não encontrada' });
-      if (entry.user_id !== req.userId) return res.status(403).json({ success: false, message: 'Acesso negado' });
-      if (entry.status !== 'notified') return res.status(409).json({ success: false, message: 'Esta vaga não está mais disponível para confirmação.' });
-
-      const timeoutMinutes = parseInt(process.env.WAITLIST_TIMEOUT_MINUTES) || 15;
-      const minutesSinceNotified = (new Date() - new Date(entry.notified_at)) / (1000 * 60);
-      if (minutesSinceNotified > timeoutMinutes) {
-        await Waitlist.updateStatus(id, 'expired');
-        return res.status(409).json({ success: false, message: 'O tempo para aceitar esta vaga expirou.' });
-      }
-
-      const dateStr = entry.date instanceof Date ? entry.date.toISOString().split('T')[0] : String(entry.date);
-      const timeStr = typeof entry.time === 'string'
-        ? entry.time.substring(0, 5)
-        : `${String(entry.time.getHours()).padStart(2, '0')}:${String(entry.time.getMinutes()).padStart(2, '0')}`;
-
-      const service = await Service.findById(entry.service_id);
-      const newAppointment = await withAgenda([entry.barber_id, entry.user_id], async (connection) => {
-        // Outro pedido pode ter respondido à oferta enquanto este esperava a vez
-        const current = await Waitlist.findById(id, connection);
-        if (current.status !== 'notified') {
-          throw new AppError(409, 'INVALID_STATUS', 'Esta vaga não está mais disponível para confirmação.');
-        }
-
-        const appointment = await AppointmentService.book({
-          userId: entry.user_id,
-          barberId: entry.barber_id,
-          service,
-          date: dateStr,
-          time: timeStr,
-          ignoreOfferId: entry.id
-        }, connection);
-
-        await Waitlist.updateStatus(id, 'converted', connection);
-        return appointment;
-      }).catch(async (error) => {
-        // O horário deixou de estar livre: a oferta não vale mais
-        if (['SLOT_TAKEN', 'BARBER_UNAVAILABLE'].includes(error.code)) await Waitlist.updateStatus(id, 'expired');
-        throw error;
-      });
+      const appointment = await AppointmentService.createFromOffer(req.params.id, req.userId);
 
       res.status(201).json({
         success: true,
         message: 'Agendamento confirmado com sucesso!',
-        data: newAppointment
+        data: appointment
       });
     } catch (error) {
       handleError(res, error, 'Erro ao aceitar vaga', 'WaitlistController');
@@ -149,44 +69,8 @@ class WaitlistController {
 
   static async refuse(req, res) {
     try {
-      const { id } = req.params;
-      const entry = await Waitlist.findById(id);
-
-      if (!entry) return res.status(404).json({ success: false, message: 'Entrada na fila não encontrada' });
-      if (entry.user_id !== req.userId) return res.status(403).json({ success: false, message: 'Acesso negado' });
-      if (entry.status !== 'notified') return res.status(409).json({ success: false, message: 'Esta entrada não pode ser recusada no momento.' });
-
-      const dateStr = entry.date instanceof Date ? entry.date.toISOString().split('T')[0] : String(entry.date);
-      const timeStr = typeof entry.time === 'string'
-        ? entry.time.substring(0, 5)
-        : `${String(entry.time.getHours()).padStart(2, '0')}:${String(entry.time.getMinutes()).padStart(2, '0')}`;
-
-      const timeoutMinutes = parseInt(process.env.WAITLIST_TIMEOUT_MINUTES) || 15;
-      await withAgenda([entry.barber_id], async (connection) => {
-        const current = await Waitlist.findById(id, connection);
-        if (current.status !== 'notified') {
-          throw new AppError(409, 'INVALID_STATUS', 'Esta entrada não pode ser recusada no momento.');
-        }
-
-        await Waitlist.updateStatus(id, 'cancelled', connection);
-
-        const next = await Waitlist.getFirstWaiting(entry.barber_id, dateStr, timeStr, connection);
-        if (next) {
-          await Waitlist.notifyEntry(next.id, connection);
-          await Notification.create({
-            userId: next.user_id,
-            barberId: entry.barber_id,
-            type: 'waitlist_notified',
-            channel: 'push',
-            title: 'Sua vez na fila de espera!',
-            message: `Uma vaga abriu para as ${timeStr} do dia ${dateStr}. Você tem ${timeoutMinutes} minutos para confirmar.`,
-            relatedAppointmentId: null,
-            status: 'unread'
-          }, connection);
-        }
-      });
-
-      res.json({ success: true, message: 'Vaga recusada. O próximo da fila foi notificado.' });
+      await WaitlistService.refuse(req.params.id, req.userId);
+      res.json({ success: true, message: 'Vaga recusada.' });
     } catch (error) {
       handleError(res, error, 'Erro ao recusar vaga', 'WaitlistController');
     }
@@ -194,22 +78,7 @@ class WaitlistController {
 
   static async cancel(req, res) {
     try {
-      const { id } = req.params;
-      const entry = await Waitlist.findById(id);
-
-      if (!entry) {
-        return res.status(404).json({ success: false, message: 'Entrada na fila não encontrada' });
-      }
-
-      if (entry.user_id !== req.userId) {
-        return res.status(403).json({ success: false, message: 'Acesso negado' });
-      }
-
-      if (entry.status !== 'waiting') {
-        return res.status(409).json({ success: false, message: 'Esta entrada na fila não pode ser cancelada.' });
-      }
-
-      await Waitlist.updateStatus(id, 'cancelled');
+      await WaitlistService.leave(req.params.id, req.userId);
       res.json({ success: true, message: 'Você saiu da fila de espera com sucesso.' });
     } catch (error) {
       handleError(res, error, 'Erro ao cancelar entrada na fila', 'WaitlistController');
