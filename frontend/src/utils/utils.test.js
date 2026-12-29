@@ -118,11 +118,14 @@ describe('horários do dia', () => {
     expect(firstOpenDay(hours)).toBe('2027-01-04');
   });
 
-  test('bloqueio com hora inclui o fim; sem hora vale o dia todo', () => {
+  test('bloqueio com hora não inclui o fim; sem hora vale o dia todo', () => {
     const dates = { start_date: '2026-12-30T03:00:00.000Z', end_date: '2026-12-30T03:00:00.000Z' };
     const lunch = { ...dates, start_time: '12:00:00', end_time: '13:00:00' };
-    expect(findBlock([lunch], '2026-12-30', '13:00')).toBe(lunch);
-    expect(findBlock([lunch], '2026-12-30', '13:30')).toBeUndefined();
+    expect(findBlock([lunch], '2026-12-30', '12:30')).toBe(lunch);
+    expect(findBlock([lunch], '2026-12-30', '13:00')).toBeUndefined();
+    const slot = { ...dates, start_time: '15:00:00', end_time: '15:00:00' };
+    expect(findBlock([slot], '2026-12-30', '15:00')).toBe(slot);
+    expect(findBlock([slot], '2026-12-30', '15:30')).toBeUndefined();
     expect(findBlock([{ ...dates, start_time: null, end_time: null }], '2026-12-30', '18:00')).toBeDefined();
   });
 });
@@ -180,7 +183,8 @@ describe('o dia do barbeiro', () => {
       'past 09:30 10:00',
       'visit 10:00 10:45',
       'free 11:00 11:30',
-      'block 11:30 12:30',
+      'block 11:30 12:00',
+      'free 12:00 12:30',
       'free 12:30 13:00',
     ]);
   });

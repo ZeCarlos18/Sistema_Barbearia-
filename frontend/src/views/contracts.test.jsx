@@ -202,8 +202,8 @@ test('C-06 reabrir remove o bloqueio que cobre o horário', async () => {
     'DELETE /api/unavailabilities/9': { id: 9 },
   });
   const user = open(`/agenda?date=${day}`);
-  await user.click(await screen.findByRole('button', { name: /12:00, bloqueado até 13:30/ }));
-  expect(screen.getByText(/das 12:00 às 13:30/)).toBeInTheDocument();
+  await user.click(await screen.findByRole('button', { name: /12:00, bloqueado até 13:00/ }));
+  expect(screen.getByText(/das 12:00 às 13:00/)).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Reabrir horário' }));
   await waitFor(() => expect(find(calls, 'DELETE', '/api/unavailabilities/9')).toHaveLength(1));
 });

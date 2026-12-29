@@ -1,5 +1,7 @@
 const BUSINESS_START_HOUR = 9;
 const BUSINESS_END_HOUR = 19;
+const SLOT_MINUTES = 30;
+const DAY_MINUTES = 24 * 60;
 
 /** "HH:MM" ou "HH:MM:SS" em minutos desde a meia-noite. */
 function toMinutes(time) {
@@ -38,6 +40,24 @@ function generateTimeSlots() {
 }
 
 /**
+ * Período do dia coberto por um bloqueio (RF12), em minutos. O fim fica de fora: até as 15:00
+ * libera as 15:00. Sem hora, vale o dia todo; com início e fim iguais, só aquele horário.
+ */
+function blockPeriod({ start_time: startTime, end_time: endTime }) {
+  if (!startTime || !endTime) return { start: 0, end: DAY_MINUTES };
+  const start = toMinutes(startTime);
+  const end = toMinutes(endTime);
+  return { start, end: end > start ? end : start + SLOT_MINUTES };
+}
+
+/** Diz se um bloqueio cobre o horário. */
+function blocksTime(block, time) {
+  const { start, end } = blockPeriod(block);
+  const moment = toMinutes(time);
+  return moment >= start && moment < end;
+}
+
+/**
  * Constrói a lista de horários bloqueados por indisponibilidades ativas (RF12) de um barbeiro.
  * Retorna { fullDayBlocked, blockedTimes }.
  */
@@ -46,24 +66,9 @@ function buildUnavailabilityBlocks(activeUnavailabilities) {
     (u) => u.start_time === null && u.end_time === null
   );
 
-  const blockedTimes = [];
-  if (!fullDayBlocked) {
-    for (const u of activeUnavailabilities) {
-      if (u.start_time && u.end_time) {
-        const start = normalizeTimeValue(u.start_time);
-        const end = normalizeTimeValue(u.end_time);
-        if (!start || !end) continue;
-        let [curH, curM] = start.split(':').map(Number);
-        const [endH, endM] = end.split(':').map(Number);
-        while (curH < 24) {
-          blockedTimes.push(`${String(curH).padStart(2, '0')}:${String(curM).padStart(2, '0')}`);
-          if (curH === endH && curM === endM) break;
-          curM += 30;
-          if (curM >= 60) { curM = 0; curH += 1; }
-        }
-      }
-    }
-  }
+  const blockedTimes = generateTimeSlots().filter((slot) =>
+    activeUnavailabilities.some((u) => blocksTime(u, slot))
+  );
 
   return { fullDayBlocked, blockedTimes };
 }
@@ -71,9 +76,12 @@ function buildUnavailabilityBlocks(activeUnavailabilities) {
 module.exports = {
   BUSINESS_START_HOUR,
   BUSINESS_END_HOUR,
+  SLOT_MINUTES,
   toMinutes,
   toTime,
   normalizeTimeValue,
   generateTimeSlots,
+  blockPeriod,
+  blocksTime,
   buildUnavailabilityBlocks
 };

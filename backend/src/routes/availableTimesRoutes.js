@@ -36,7 +36,7 @@ router.get('/', async (req, res) => {
     const occupiedTimes = await Appointment.getOccupiedTimes(barberId, date);
 
     // Buscar indisponibilidades ativas para o barbeiro na data
-    const activeUnavs = await Unavailability.findActiveUnavailabilities(barberId, date, null);
+    const activeUnavs = await Unavailability.findActiveUnavailabilities(barberId, date);
 
     // Se houver indisponibilidade de dia inteiro, ou marcada por horário, calcula os slots bloqueados
     const { fullDayBlocked: hasFullDayBlock, blockedTimes: unavailableTimes } = buildUnavailabilityBlocks(activeUnavs);

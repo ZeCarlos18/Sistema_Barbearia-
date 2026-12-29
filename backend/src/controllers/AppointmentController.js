@@ -7,7 +7,7 @@ const BarberAvailability = require('../models/BarberAvailability');
 const Unavailability = require('../models/Unavailability');
 const { handleError } = require('../utils/errorHandler')
 const { withTransaction } = require('../utils/withTransaction');
-const { normalizeTimeValue, generateTimeSlots, buildUnavailabilityBlocks } = require('../utils/scheduleHelper');
+const { normalizeTimeValue, generateTimeSlots, buildUnavailabilityBlocks, blocksTime } = require('../utils/scheduleHelper');
 
 // ---- Auxiliares para o Registro Manual de Agendamento (RF26) ----
 
@@ -458,8 +458,8 @@ class AppointmentController {
       }
 
       // 5. Valida indisponibilidades ativas do barbeiro
-      const activeUnavailabilities = await Unavailability.findActiveUnavailabilities(targetBarberId, date, time);
-      if (activeUnavailabilities.length > 0) {
+      const activeUnavailabilities = await Unavailability.findActiveUnavailabilities(targetBarberId, date);
+      if (activeUnavailabilities.some((block) => blocksTime(block, time))) {
         return res.status(409).json({ success: false, message: 'O barbeiro está indisponível neste dia/horário.' });
       }
 
@@ -568,7 +568,7 @@ class AppointmentController {
 
       const schedule = await BarberAvailability.getSchedule(barberId);
       const occupiedTimes = await Appointment.getOccupiedTimes(barberId, date);
-      const activeUnavailabilities = await Unavailability.findActiveUnavailabilities(barberId, date, null);
+      const activeUnavailabilities = await Unavailability.findActiveUnavailabilities(barberId, date);
       const { fullDayBlocked, blockedTimes } = buildUnavailabilityBlocks(activeUnavailabilities);
 
       const allTimes = generateTimeSlots();

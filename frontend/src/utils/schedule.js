@@ -92,13 +92,17 @@ export function mergeDay(schedule, others, day) {
     .sort((a, b) => a.time.localeCompare(b.time));
 }
 
+/** Hora em que o bloqueio termina. Com início e fim iguais, ele vale só para aquela meia hora. */
+export const blockEnd = ({ start_time: start, end_time: end }) =>
+  start === end ? endTime(start, SLOT_MINUTES) : toTime(end);
+
 /** Bloqueio que cobre o horário, ou undefined. Sem hora, o bloqueio vale o dia todo. */
 export function findBlock(blocks, day, time) {
   return blocks.find((block) => {
     const inDay = block.start_date.slice(0, 10) <= day && day <= block.end_date.slice(0, 10);
     if (!inDay) return false;
     if (!block.start_time || !block.end_time) return true;
-    return toTime(block.start_time) <= time && time <= toTime(block.end_time);
+    return toTime(block.start_time) <= time && time < blockEnd(block);
   });
 }
 
