@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const AppError = require('../utils/AppError');
 const { handleError } = require('../utils/errorHandler'); // <-- Importação do utilitário
 const { STRONG_PASSWORD_RULE, isStrongPassword } = require('../utils/passwordPolicy');
 
@@ -60,25 +61,27 @@ class UserController {
       // Atualizar usuário
       const updatedUser = await User.update(userId, updateData);
 
+      const user = {
+        id: updatedUser.id,
+        name: updatedUser.name,
+        email: updatedUser.email,
+        phone: updatedUser.phone,
+        updatedAt: updatedUser.updated_at
+      };
       return res.status(200).json({
         success: true,
         message: 'Perfil atualizado com sucesso',
-        user: {
-          id: updatedUser.id,
-          name: updatedUser.name,
-          email: updatedUser.email,
-          phone: updatedUser.phone,
-          updatedAt: updatedUser.updated_at
-        }
+        data: user,
+        user
       });
       
     } catch (error) {
       // 1. Dicionário de erros conhecidos mapeados para os seus status e mensagens
       const errorMap = {
-        'USER_NOT_FOUND': { status: 404, msg: 'Usuário não encontrado' },
-        'EMAIL_ALREADY_EXISTS': { status: 409, msg: 'Este email já está sendo usado por outro usuário' },
-        'PHONE_ALREADY_EXISTS': { status: 409, msg: 'Este telefone já está sendo usado por outro usuário' },
-        'NO_FIELDS_TO_UPDATE': { status: 400, msg: 'Nenhum campo válido para atualizar' }
+        'USER_NOT_FOUND': { status: 404, code: 'NOT_FOUND', msg: 'Usuário não encontrado' },
+        'EMAIL_ALREADY_EXISTS': { status: 409, code: 'ALREADY_EXISTS', msg: 'Este email já está sendo usado por outro usuário' },
+        'PHONE_ALREADY_EXISTS': { status: 409, code: 'ALREADY_EXISTS', msg: 'Este telefone já está sendo usado por outro usuário' },
+        'NO_FIELDS_TO_UPDATE': { status: 400, code: 'VALIDATION_ERROR', msg: 'Nenhum campo válido para atualizar' }
       };
 
       // 2. Procura se a mensagem de erro do Model existe no nosso dicionário
@@ -86,7 +89,8 @@ class UserController {
 
       // 3. Se existir, usa as configurações do dicionário
       if (knownError) {
-        return handleError(res, error, knownError.msg, 'UserController', knownError.status);
+        const { status, code, msg } = knownError;
+        return handleError(res, new AppError(status, code, msg));
       }
 
       // 4. Se for um erro inesperado, usa o padrão 500
@@ -101,22 +105,20 @@ class UserController {
   static async getProfile(req, res) {
     try {
       const userId = req.userId;
-      const user = await User.findById(userId);
+      const found = await User.findById(userId);
 
-      if (!user) {
+      if (!found) {
         return res.status(404).json({ success: false, message: 'Usuário não encontrado' });
       }
 
-      return res.status(200).json({
-        success: true,
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          phone: user.phone,
-          createdAt: user.created_at
-        }
-      });
+      const user = {
+        id: found.id,
+        name: found.name,
+        email: found.email,
+        phone: found.phone,
+        createdAt: found.created_at
+      };
+      return res.status(200).json({ success: true, data: user, user });
     } catch (error) {
       return handleError(res, error, 'Erro ao obter perfil do usuário', 'UserController');
     }

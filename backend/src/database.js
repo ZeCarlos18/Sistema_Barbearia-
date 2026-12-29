@@ -16,6 +16,8 @@ const pool = mysql.createPool({
   enableKeepAlive: true,
   // Dias da agenda chegam como "YYYY-MM-DD"; os instantes, como created_at, são trocados em UTC
   dateStrings: ['DATE'],
+  // Preços e somas chegam como número
+  decimalNumbers: true,
   timezone: 'Z'
 });
 

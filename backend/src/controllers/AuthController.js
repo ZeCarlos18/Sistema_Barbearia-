@@ -61,7 +61,8 @@ static async register(req, res) {
       if (existingUser) {
         return res.status(409).json({
           success: false,
-          message: 'Este email já está registrado no sistema'
+          message: 'Este email já está registrado no sistema',
+          error: { code: 'ALREADY_EXISTS' }
         });
       }
 
@@ -70,7 +71,8 @@ static async register(req, res) {
       if (existingPhone && (existingPhone.has_account || existingPhone.role !== 'client')) {
         return res.status(409).json({
           success: false,
-          message: 'Este telefone já está registrado no sistema'
+          message: 'Este telefone já está registrado no sistema',
+          error: { code: 'ALREADY_EXISTS' }
         });
       }
 
@@ -79,14 +81,12 @@ static async register(req, res) {
         ? await User.createAccount(existingPhone.id, { name, email, password })
         : await User.create({ name, email, password, phone: formattedPhone });
 
+      const user = { id: newUser.id, name: newUser.name, email: newUser.email };
       return res.status(201).json({
         success: true,
         message: 'Usuário criado com sucesso',
-        user: {
-          id: newUser.id,
-          name: newUser.name,
-          email: newUser.email
-        }
+        data: user,
+        user
       });
     } catch (error) {
       console.error('Erro no registro:', error);
@@ -94,21 +94,22 @@ static async register(req, res) {
       if (error.message === 'EMAIL_ALREADY_EXISTS') {
         return res.status(409).json({
           success: false,
-          message: 'Este email já está registrado no sistema'
+          message: 'Este email já está registrado no sistema',
+          error: { code: 'ALREADY_EXISTS' }
         });
       }
 
       if (error.message === 'PHONE_ALREADY_EXISTS') {
         return res.status(409).json({
           success: false,
-          message: 'Este telefone já está registrado no sistema'
+          message: 'Este telefone já está registrado no sistema',
+          error: { code: 'ALREADY_EXISTS' }
         });
       }
 
       return res.status(500).json({
         success: false,
-        message: 'Erro ao cadastrar usuário',
-        error: error.message
+        message: 'Erro ao cadastrar usuário'
       });
     }
   }
@@ -133,7 +134,8 @@ static async register(req, res) {
       if (!user) {
         return res.status(401).json({
           success: false,
-          message: 'Email ou senha inválidos'
+          message: 'Email ou senha inválidos',
+          error: { code: 'INVALID_CREDENTIALS' }
         });
       }
 
@@ -142,7 +144,8 @@ static async register(req, res) {
       if (!isPasswordValid) {
         return res.status(401).json({
           success: false,
-          message: 'Email ou senha inválidos'
+          message: 'Email ou senha inválidos',
+          error: { code: 'INVALID_CREDENTIALS' }
         });
       }
 
@@ -161,16 +164,13 @@ static async register(req, res) {
       );
 
       // Resposta com token e dados do usuário
+      const account = { id: user.id, name: user.name, email: user.email, role: user.role };
       return res.status(200).json({
         success: true,
         message: 'Login realizado com sucesso',
         token,
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role
-        },
+        data: account,
+        user: account,
         redirectUrl: '/dashboard'
       });
     } catch (error) {
@@ -224,6 +224,7 @@ static async register(req, res) {
 
       return res.status(200).json({
         success: true,
+        data: user,
         user
       });
     } catch (error) {
@@ -240,6 +241,7 @@ static async register(req, res) {
       return res.status(200).json({
         success: true,
         total: users.length,
+        data: users,
         users
       });
     } catch (error) {
@@ -341,6 +343,7 @@ static async register(req, res) {
       return res.status(200).json({
         success: true,
         message: 'Link válido',
+        data: { email: resetRequest.email },
         email: resetRequest.email
       });
     } catch (error) {

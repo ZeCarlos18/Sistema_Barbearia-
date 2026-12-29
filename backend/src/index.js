@@ -19,6 +19,7 @@ const waitlistRoutes = require('./routes/waitListRoutes');
 const jobRoutes = require('./routes/jobRoutes');
 const JobService = require('./services/JobService');
 const { authenticate, requireAdmin } = require('./middlewares/auth');
+const { responseFormat } = require('./middlewares/responseFormat');
 const AppError = require('./utils/AppError');
 const { handleError } = require('./utils/errorHandler');
 const { migrate } = require('./utils/migrations');
@@ -30,6 +31,7 @@ const app = express();
 // chame a API diretamente a partir do navegador de um usuário.
 const allowedOrigins = [process.env.FRONTEND_URL, 'http://localhost:3000'].filter(Boolean);
 app.use(cors({ origin: allowedOrigins }));
+app.use(responseFormat);
 
 // Só as rotas que recebem foto, e só depois da sessão, aceitam um corpo maior que o padrão
 const photoBody = bodyParser.json({ limit: '3mb' });
@@ -119,8 +121,7 @@ app.use((err, req, res, next) => {
   console.error('Erro:', err);
   res.status(500).json({
     success: false,
-    message: 'Erro no servidor',
-    error: err.message
+    message: 'Erro no servidor'
   });
 });
 
