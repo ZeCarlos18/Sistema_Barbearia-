@@ -29,6 +29,38 @@ async function ensureNotificationWaitlistEntry(db) {
   await db.query('ALTER TABLE notifications ADD COLUMN waitlist_entry_id INT NULL DEFAULT NULL');
 }
 
+/** Permite tirar um serviço da lista sem apagar os agendamentos dele. */
+async function ensureServiceActive(db) {
+  const [columns] = await db.query("SHOW COLUMNS FROM services LIKE 'active'");
+  if (columns.length > 0) return;
+
+  await db.query('ALTER TABLE services ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1');
+}
+
+/**
+ * Impede no banco que apagar um barbeiro ou um serviço leve junto os agendamentos. Troca chaves de
+ * uma tabela em uso, por isso só roda no `npm run setup`, e não na partida do servidor.
+ */
+async function ensureAppointmentsAreKept(db) {
+  const [keys] = await db.query(`
+    SELECT k.CONSTRAINT_NAME AS name, k.COLUMN_NAME AS col, k.REFERENCED_TABLE_NAME AS parent
+    FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
+    JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r
+      ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME
+    WHERE k.TABLE_SCHEMA = DATABASE() AND k.TABLE_NAME = 'appointments'
+      AND k.COLUMN_NAME IN ('barber_id', 'service_id') AND r.DELETE_RULE = 'CASCADE'
+  `);
+
+  for (const { name, col, parent } of keys) {
+    await db.query(
+      `ALTER TABLE appointments
+         DROP FOREIGN KEY ??,
+         ADD CONSTRAINT ?? FOREIGN KEY (??) REFERENCES ?? (id) ON DELETE RESTRICT`,
+      [name, `fk_appointments_${col}`, col, parent]
+    );
+  }
+}
+
 /**
  * Aceita o status de falta nos bancos criados antes dele. Muda uma coluna em uso, por isso só roda
  * no `npm run setup`, e não na partida do servidor.
@@ -47,7 +79,14 @@ async function ensureNoShowStatus(db) {
  * @param {Object} db - Pool ou conexão
  */
 async function prepareDatabase(db) {
-  for (const step of [ensureAppointmentEndTime, ensureUniqueActiveSlot, ensureNotificationWaitlistEntry]) {
+  const steps = [
+    ensureAppointmentEndTime,
+    ensureUniqueActiveSlot,
+    ensureNotificationWaitlistEntry,
+    ensureServiceActive
+  ];
+
+  for (const step of steps) {
     try {
       await step(db);
     } catch (error) {
@@ -58,4 +97,4 @@ async function prepareDatabase(db) {
   }
 }
 
-module.exports = { ensureNoShowStatus, prepareDatabase };
+module.exports = { ensureAppointmentsAreKept, ensureNoShowStatus, prepareDatabase };

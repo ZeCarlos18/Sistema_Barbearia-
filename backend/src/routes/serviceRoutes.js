@@ -10,6 +10,7 @@ router.get('/:id', ServiceController.findById);
 // Gestão de serviços (nome, preço, duração): apenas admin
 router.post('/', authenticate, requireAdmin, ServiceController.create);
 router.put('/:id', authenticate, requireAdmin, ServiceController.update);
+router.put('/:id/active', authenticate, requireAdmin, ServiceController.setActive);
 router.delete('/:id', authenticate, requireAdmin, ServiceController.delete);
 
 module.exports = router;
