@@ -1,0 +1,33 @@
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 0;
+  padding: 18px 0;
+  border: dotted var(--ink);
+  border-width: 3px 0;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.stat dt {
+  color: var(--text-muted);
+}
+
+.stat dd {
+  font: 800 2.75rem / 1.1 var(--font-display);
+}
+
+@media (min-width: 768px) {
+  .row {
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    grid-template-columns: none;
+  }
+
+  .stat dd {
+    font-size: 3.25rem;
+  }
+}

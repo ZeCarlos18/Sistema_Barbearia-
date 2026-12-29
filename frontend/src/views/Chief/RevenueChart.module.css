@@ -1,0 +1,136 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-16);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.empty {
+  margin-top: var(--space-8);
+  color: var(--text-muted);
+}
+
+.chart {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 26px;
+}
+
+.column {
+  position: relative;
+}
+
+.plot {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 160px;
+  border-bottom: 3px solid var(--line);
+}
+
+.bar {
+  flex: none;
+  margin-bottom: -3px;
+  background: var(--ink);
+}
+
+.column:last-child .bar {
+  background: var(--accent);
+}
+
+.column:hover .bar {
+  background: var(--action-hover);
+}
+
+.value {
+  align-self: center;
+  margin-bottom: 4px;
+  font: 700 1.375rem / 1 var(--font-display);
+}
+
+.label {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  display: none;
+  padding: var(--space-8) var(--space-12);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-14);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.column:hover .tooltip {
+  display: block;
+}
+
+.column:nth-child(-n + 5) .tooltip {
+  left: 0;
+  transform: none;
+}
+
+.column:nth-last-child(-n + 4) .tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-8) 0 var(--space-8) var(--space-16);
+  border-bottom: var(--divider);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.table thead th {
+  color: var(--text-muted);
+}
+
+.table td {
+  white-space: nowrap;
+}
+
+.table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+@media (max-width: 767px) {
+  .extra {
+    visibility: hidden;
+  }
+
+  .value {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 1024px) {
+  .chart {
+    gap: 10px;
+  }
+
+  .plot {
+    height: 236px;
+  }
+}

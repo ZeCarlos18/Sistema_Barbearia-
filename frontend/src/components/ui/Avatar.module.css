@@ -1,0 +1,11 @@
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1;
+  object-fit: cover;
+}

@@ -1,0 +1,46 @@
+.agenda,
+.side,
+.day {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+
+.side > header {
+  margin-bottom: 0;
+}
+
+.hint {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .agenda {
+    grid-template-columns: 290px minmax(0, 1fr);
+    gap: 48px;
+  }
+
+  .side {
+    --day: 44px;
+
+    gap: 10px;
+  }
+
+  .side > header {
+    margin-bottom: 14px;
+  }
+
+  .side h1 {
+    font-size: 4.5rem;
+  }
+
+  .day {
+    gap: 20px;
+    padding-top: 8px;
+  }
+
+  .hint {
+    display: block;
+  }
+}

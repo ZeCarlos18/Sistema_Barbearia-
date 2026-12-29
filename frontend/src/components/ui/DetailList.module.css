@@ -1,0 +1,18 @@
+.list div {
+  display: flex;
+  gap: var(--space-16);
+  padding: 11px 0;
+  border-top: var(--divider);
+}
+
+.list dt {
+  flex: none;
+  width: 88px;
+  color: var(--text-muted);
+}
+
+.list dd {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}

@@ -1,27 +1,28 @@
-import { apiFetch } from './apiClient';
+import { apiFetch, sendJson } from './apiClient';
+import { buildDaySlots, readWorkingHours } from '../utils/schedule';
 
-export async function fetchBarberSchedule(barberId, date) {
-  const payload = await apiFetch(`/api/appointments/schedule/${barberId}/date/${date}`);
-  return payload.data?.appointments || [];
+export async function getWorkingHours(barberId) {
+  const payload = await apiFetch(`/api/barber-availability/${barberId}`);
+  return readWorkingHours(payload.data);
 }
 
-export async function fetchBarberUnavailabilities(barberId) {
+/** Horários do dia com a situação de cada um, já dentro do expediente do barbeiro. */
+export async function getDaySlots({ barberId, date, serviceId, hours }) {
+  const params = new URLSearchParams({ barberId, date });
+  if (serviceId) params.set('serviceId', serviceId);
+  const payload = await apiFetch(`/api/available-times?${params}`);
+  return buildDaySlots({ day: date, response: payload.data, hours });
+}
+
+export async function getBlocks(barberId) {
   const payload = await apiFetch(`/api/unavailabilities/barber/${barberId}`);
   return payload.data || [];
 }
 
-export async function createUnavailability(unavailabilityData) {
-  const payload = await apiFetch('/api/unavailabilities', {
-    method: 'POST',
-    body: JSON.stringify(unavailabilityData)
-  });
-  return payload.data;
+export function createBlock(data) {
+  return sendJson('/api/unavailabilities', 'POST', data);
 }
 
-export async function updateAppointmentStatus(appointmentId, status) {
-  const payload = await apiFetch(`/api/appointments/${appointmentId}/status`, {
-    method: 'PUT',
-    body: JSON.stringify({ status })
-  });
-  return payload.data;
+export function removeBlock(id) {
+  return sendJson(`/api/unavailabilities/${id}`, 'DELETE');
 }

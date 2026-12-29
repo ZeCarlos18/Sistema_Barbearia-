@@ -1,0 +1,140 @@
+.summary,
+.top,
+.bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.place,
+.seats {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-12);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.billing header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-12);
+  align-items: baseline;
+  padding-bottom: 8px;
+}
+
+.billing > ul > li {
+  border-top: var(--divider);
+}
+
+.billing a {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) auto;
+  gap: var(--space-8);
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 0;
+  text-decoration: none;
+}
+
+.billing a:hover h3 {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.billing h3 {
+  font: 700 1.625rem / 1.05 var(--font-display);
+}
+
+.amount {
+  margin-left: auto;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.amount strong {
+  margin-right: 8px;
+  color: var(--text);
+  font: 800 1.75rem / 1 var(--font-display);
+}
+
+.billing header .amount strong {
+  font-size: 2.375rem;
+}
+
+@media (min-width: 768px) {
+  .seats {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 1024px) {
+  .summary {
+    gap: 28px;
+  }
+
+  .seats {
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+  }
+
+  .seats > * {
+    min-height: 250px;
+  }
+
+  .hour {
+    font: 800 3.75rem / 0.9 var(--font-display);
+  }
+
+  .seats article h3 {
+    margin-top: 58px;
+  }
+
+  .name {
+    min-height: var(--target);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: 800 var(--text-36) / 1.05 var(--font-display);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .name:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .bottom {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 350px);
+    gap: 56px;
+    align-items: start;
+  }
+
+  .billing header ul {
+    margin-left: auto;
+  }
+
+  .billing header .amount {
+    margin-left: 0;
+  }
+
+  .billing a {
+    grid-template-columns: 200px minmax(0, 1fr) auto;
+    min-height: 58px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .beside {
+    grid-template-columns: auto minmax(0, 832px);
+    align-items: end;
+    justify-content: space-between;
+  }
+}

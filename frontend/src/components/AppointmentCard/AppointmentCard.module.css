@@ -1,0 +1,75 @@
+.top,
+.what {
+  display: flex;
+  gap: var(--space-12);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.what > div {
+  min-width: 0;
+}
+
+.what h3 {
+  font-size: 1.875rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.what p {
+  margin-top: var(--space-4);
+}
+
+.price {
+  flex: none;
+  font: 800 2.125rem / 1 var(--font-display);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+}
+
+.actions button {
+  flex: 1 1 0;
+  padding: 0 var(--space-8);
+}
+
+.rule {
+  margin-top: var(--space-12);
+  color: var(--text-muted);
+}
+
+/* No bilhete largo o canhoto é uma coluna, com as ações no pé. */
+@container (min-width: 560px) {
+  .featured {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 268px;
+  }
+
+  .featured .what {
+    display: block;
+  }
+
+  .featured .what h3 {
+    margin-bottom: var(--space-12);
+    font-size: 2.75rem;
+  }
+
+  .featured .price {
+    display: block;
+    margin-top: var(--space-12);
+  }
+
+  .featured .actions {
+    flex-direction: column;
+  }
+
+  .featured .actions button {
+    flex: none;
+  }
+}
