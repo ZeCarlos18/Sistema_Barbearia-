@@ -9,7 +9,7 @@ App web de agendamento para barbearias, com três papéis: cliente, barbeiro e b
 - **Estrutura:** `backend/src/{routes,controllers,services,models,middlewares,utils}`, `frontend/src/{views,components,services,utils,styles,hooks}`.
 - **Comandos reais:**
   - raiz: `npm run dev` (back+front juntos), `npm run dev:backend`, `npm run dev:frontend`, `npm run install:all`, `npm run seed`.
-  - backend: `npm run setup` (cria tabelas), `npm run seed`, `npm run dev`, `npm start`.
+  - backend: `npm run setup` (cria o banco e aplica as migrações de `backend/migrations/`), `npm run seed`, `npm run dev`, `npm start`.
   - frontend: `npm start`, `npm run build`, `npm test`.
   - (obs.: `npm start` na raiz sobe só o backend — use `npm run dev` para os dois.)
 

@@ -18,9 +18,8 @@ const barberRoutes = require('./routes/barberRoutes');
 const waitlistRoutes = require('./routes/waitListRoutes');
 const ReminderService = require('./services/ReminderService');
 const WaitlistExpiryService = require('./services/WaitlistExpiryService');
-const createPasswordResetsTable = require('../scripts/create_password_resets_table');
 const AppointmentCompletionService = require('./services/AppointmentCompletionService');
-const { prepareDatabase } = require('./utils/schema');
+const { migrate } = require('./utils/migrations');
 
 const app = express();
 
@@ -134,13 +133,17 @@ const startServer = () => app.listen(PORT, () => {
   ReminderService.startScheduler();
   WaitlistExpiryService.startScheduler();
   AppointmentCompletionService.startScheduler();
-
-  // Garante que a tabela de recuperação de senha existe. É seguro rodar em todo
-  // boot: usa CREATE TABLE IF NOT EXISTS, então não faz nada se ela já existir.
-  createPasswordResetsTable().catch((err) => {
-    console.error('⚠️  Não foi possível verificar/criar a tabela password_resets:', err.message);
-  });
 });
 
 // O banco precisa estar pronto antes do primeiro pedido
-prepareDatabase(db).then(startServer);
+migrate(['boot'])
+  .then(({ pending }) => {
+    if (pending.length > 0) {
+      console.log(`ℹ️  Migrações à espera de backup e de \`npm run setup\`: ${pending.join(', ')}`);
+    }
+    startServer();
+  })
+  .catch((error) => {
+    console.error('❌ O banco não pôde ser preparado:', error.message || error.code);
+    process.exit(1);
+  });
