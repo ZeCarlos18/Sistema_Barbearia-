@@ -1,8 +1,31 @@
 const pool = require('../database');
 const User = require('../models/User');
 const Appointment = require('../models/Appointment');
+const BarberAvailability = require('../models/BarberAvailability');
+const AppError = require('../utils/AppError');
+const { withTransaction } = require('../utils/withTransaction');
 
 class BarberService {
+  /**
+   * Cadastrar um barbeiro com a foto e os horários de atendimento dele
+   * @param {Object} data - {name, email, password, phone, photoUrl} e os horários, como em
+   *   BarberAvailability.setSchedule
+   * @returns {Object} Dados do barbeiro criado
+   */
+  static async createBarber({ name, email, password, phone, photoUrl, ...schedule }) {
+    try {
+      return await withTransaction(async (connection) => {
+        const barber = await User.create({ name, email, password, phone, role: 'barber' }, connection);
+        await BarberAvailability.setSchedule(barber.id, schedule, connection);
+        if (photoUrl) await User.updateAvatar(barber.id, photoUrl, connection);
+        return barber;
+      });
+    } catch (error) {
+      if (!['EMAIL_ALREADY_EXISTS', 'PHONE_ALREADY_EXISTS'].includes(error.message)) throw error;
+      throw new AppError(409, 'ALREADY_EXISTS', 'Este e-mail ou telefone já está em uso.');
+    }
+  }
+
   static async getAdminBarberList() {
     const connection = await pool.getConnection();
     try {

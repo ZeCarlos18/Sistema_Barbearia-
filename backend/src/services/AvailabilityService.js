@@ -3,7 +3,16 @@ const BarberAvailability = require('../models/BarberAvailability');
 const Unavailability = require('../models/Unavailability');
 const Waitlist = require('../models/Waitlist');
 const AppError = require('../utils/AppError');
-const { SLOT_MINUTES, blockPeriod, overlaps, toMinutes, toTime, workingSlots } = require('../utils/scheduleHelper');
+const {
+  SLOT_MINUTES,
+  blockPeriod,
+  breaksBetween,
+  overlaps,
+  slotsIn,
+  toMinutes,
+  toTime,
+  workingPeriods
+} = require('../utils/scheduleHelper');
 
 const toPeriod = (row) => ({
   id: row.id,
@@ -16,7 +25,8 @@ async function loadDay(barberId, date, db) {
   const barber = await BarberAvailability.findBarber(barberId, db);
   if (!barber) throw new AppError(404, 'NOT_FOUND', 'Barbeiro não encontrado.');
 
-  const slots = barber.active ? workingSlots(barber, date) : [];
+  const periods = barber.active ? workingPeriods(barber.working_hours, date) : [];
+  const slots = periods.flatMap(slotsIn);
   if (slots.length === 0) return { slots, blocks: [], appointments: [], offers: [] };
 
   const blocks = await Unavailability.findActiveUnavailabilities(barberId, date, null, db);
@@ -25,7 +35,7 @@ async function loadDay(barberId, date, db) {
 
   return {
     slots,
-    blocks: blocks.map(blockPeriod),
+    blocks: [...breaksBetween(periods), ...blocks.map(blockPeriod)],
     appointments: appointments.map(toPeriod),
     offers: offers.map(toPeriod)
   };

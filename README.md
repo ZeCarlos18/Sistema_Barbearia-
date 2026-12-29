@@ -151,7 +151,7 @@ link para `/reset-password?token=...` e define a nova senha. O token fica salvo 
 ```bash
 cd backend
 npm install
-npm run setup        # Cria as tabelas (executar uma única vez)
+npm run setup        # Cria o banco e aplica as migrações que faltam
 npm run seed         # Popula com dados de teste (executar uma única vez)
 npm run dev          # Servidor em modo desenvolvimento na porta 3001
 npm start            # Servidor em modo produção
@@ -232,7 +232,7 @@ npm run install:all # Instala dependências em backend e frontend
 
 ```bash
 npm install        # Instala as dependências
-npm run setup      # 🔧 Cria o banco de dados e tabelas (executar UMA VEZ!)
+npm run setup      # 🔧 Cria o banco e aplica as migrações que faltam
 npm run seed       # 🌱 Popula com dados de teste (executar UMA VEZ!)
 npm run dev        # 🚀 Inicia com nodemon (recarregamento automático)
 npm start          # Inicia o servidor em produção
@@ -243,6 +243,12 @@ npm test           # Executar testes (quando implementados)
 1. `npm install` - Instalar dependências
 2. `npm run setup` - Criar tabelas
 3. `npm run seed` - Popular com dados de teste
+
+**Migrações:** a estrutura do banco fica em `backend/migrations/`, em arquivos numerados.
+- `boot/`: só acrescenta tabelas e colunas. É aplicada quando o servidor inicia.
+- `manual/`: muda ou remove o que já existe. É aplicada só pelo `npm run setup`; em um banco com dados, faça um backup antes.
+
+Para mudar a estrutura, crie um arquivo novo com o próximo número. Não edite uma migração já publicada.
 
 ### Frontend (`frontend/`)
 

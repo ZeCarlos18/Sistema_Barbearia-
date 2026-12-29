@@ -67,10 +67,11 @@ async function seedDatabase() {
       );
       
       if (existing.length === 0) {
-        await connection.query(
+        const [created] = await connection.query(
           'INSERT INTO users (name, email, password, phone, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())',
           [barber.name, barber.email, passwordHash, barber.phone, 'barber']
         );
+        await connection.query('INSERT INTO barbers (user_id) VALUES (?)', [created.insertId]);
         barbersInserted++;
       }
     }

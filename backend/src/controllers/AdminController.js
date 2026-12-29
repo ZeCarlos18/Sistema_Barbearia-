@@ -88,16 +88,15 @@ class AdminController {
       const randomPassword = password && password.trim() ? password : AdminController.generateTemporaryPassword();
 
       // 8. Salvar na Base de Dados
-      const newBarber = await User.create({
+      const newBarber = await BarberService.createBarber({
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password: randomPassword,
         phone: formattedPhone,
-        role: 'barber',
-        availableDays: availableDays ? JSON.stringify(availableDays) : null,
-        startTime: startTime || null,
-        endTime: endTime || null,
-        photoUrl: photoUrl || null // Aqui guardamos o Base64 da imagem
+        availableDays,
+        startTime,
+        endTime,
+        photoUrl // Aqui guardamos o Base64 da imagem
       });
 
       const responsePayload = {

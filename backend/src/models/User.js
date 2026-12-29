@@ -1,11 +1,17 @@
 const pool = require('../database');
 const bcryptjs = require('bcryptjs');
-const crypto = require('crypto');
+const AppError = require('../utils/AppError');
+
+/** Traduz a recusa do banco a um e-mail ou telefone que outra pessoa acabou de usar. */
+const rejectDuplicate = (error) => {
+  if (error.code !== 'ER_DUP_ENTRY') throw error;
+  throw new Error(/uk_phone'$/.test(error.sqlMessage) ? 'PHONE_ALREADY_EXISTS' : 'EMAIL_ALREADY_EXISTS');
+};
 
 class User {
   /**
    * Criar novo usuário no banco de dados
-   * @param {Object} userData - Dados do usuário {email, password, name, phone, role, availableDays, startTime, endTime, photoUrl}
+   * @param {Object} userData - Dados do usuário {email, password, name, phone, role}
    * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do usuário criado
    */
@@ -16,11 +22,7 @@ class User {
       password, 
       name, 
       phone = null, 
-      role = 'client',
-      availableDays = null,
-      startTime = null,
-      endTime = null,
-      photoUrl = null
+      role = 'client'
     } = userData;
     
     const [existingUser] = await db.query(
@@ -33,52 +35,56 @@ class User {
     const hashedPassword = await bcryptjs.hash(password, 10);
 
     const [result] = await db.query(
-      `INSERT INTO users
-      (name, email, password, phone, role, available_days, start_time, end_time, photo_url, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-      [name, email, hashedPassword, phone, role, availableDays, startTime, endTime, photoUrl]
-    );
+      `INSERT INTO users (name, email, password, phone, role, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+      [name, email, hashedPassword, phone, role]
+    ).catch(rejectDuplicate);
 
     return { id: result.insertId, name, email, phone, role, createdAt: new Date() };
   }
 
   /**
-   * Buscar um cliente existente pelo telefone ou criar um cadastro mínimo para ele.
+   * Criar a conta de um cliente que a barbearia já tinha registrado pelo telefone.
+   * Ele fica com o mesmo cadastro e, com isso, com os agendamentos já feitos.
+   * @param {Number} id - ID do cadastro sem conta
+   * @param {Object} userData - {name, email, password}
+   * @returns {Object} Dados do usuário
+   */
+  static async createAccount(id, { name, email, password }) {
+    const hashedPassword = await bcryptjs.hash(password, 10);
+
+    const [result] = await pool.query(
+      `UPDATE users SET name = ?, email = ?, password = ?, updated_at = NOW()
+       WHERE id = ? AND role = 'client' AND password IS NULL`,
+      [name, email, hashedPassword, id]
+    ).catch(rejectDuplicate);
+    if (result.affectedRows === 0) throw new Error('PHONE_ALREADY_EXISTS');
+
+    return { id, name, email };
+  }
+
+  /**
+   * Buscar um cliente existente pelo telefone ou criar um cadastro sem conta para ele.
    * Usado no registro manual de agendamentos (RF26), quando o cliente agenda por
    * telefone, WhatsApp ou presencialmente e pode não possuir conta no sistema.
    * @param {Object} data - {name, phone}
    * @param {Object} db - Conexão da transação em andamento (padrão: pool)
-   * @returns {Object} { user, created } - usuário encontrado/criado e se foi criado agora
+   * @returns {Object} Cliente encontrado ou criado: {id, name, phone}
    */
   static async findOrCreateClient({ name, phone }, db = pool) {
-    if (phone) {
-      const [existing] = await db.query(
-        "SELECT id, name, email, phone, role FROM users WHERE phone = ? AND role = 'client'",
-        [phone]
-      );
-
-      if (existing.length > 0) {
-        return { user: existing[0], created: false };
-      }
+    const existing = phone && (await this.findByPhone(phone, db));
+    if (existing && existing.role !== 'client') {
+      throw new AppError(409, 'ALREADY_EXISTS', 'Este telefone é de um profissional da barbearia. Informe o do cliente ou deixe em branco.');
     }
+    if (existing) return existing;
 
-    // Cliente não encontrado: cria um cadastro mínimo (login por senha não é o objetivo aqui,
-    // já que o agendamento foi feito fora do sistema pelo próprio barbeiro).
-    const placeholderEmail = phone ? `cliente.${phone}.${Date.now()}@barbearia.local` : `cliente.${Date.now()}@barbearia.local`;
-    const randomPassword = crypto.randomBytes(16).toString('hex');
-
-    const created = await this.create({
-      name,
-      email: placeholderEmail,
-      password: randomPassword,
-      phone,
-      role: 'client'
-    }, db);
-
-    return {
-      user: { id: created.id, name: created.name, email: created.email, phone, role: 'client' },
-      created: true
-    };
+    // Se outro registro criar o mesmo telefone neste instante, o cadastro usado é o dele
+    const [result] = await db.query(
+      `INSERT INTO users (name, phone, role, created_at, updated_at) VALUES (?, ?, 'client', NOW(), NOW())
+       ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
+      [name, phone]
+    );
+    return { id: result.insertId, name, phone };
   }
 
   /**
@@ -172,18 +178,24 @@ class User {
   }
 
   /** Trocar a foto de um barbeiro. */
-  static async updateAvatar(id, avatar) {
-    await pool.query('UPDATE users SET avatar = ? WHERE id = ? AND role = "barber"', [avatar, id]);
+  static async updateAvatar(id, avatar, db = pool) {
+    await db.query(
+      `INSERT INTO barbers (user_id, photo_url)
+       SELECT id, ? FROM users WHERE id = ? AND role = 'barber'
+       ON DUPLICATE KEY UPDATE photo_url = VALUES(photo_url)`,
+      [avatar, id]
+    );
   }
 
   /**
    * Buscar usuário por telefone
    * @param {String} phone - Telefone do usuário
-   * @returns {Object} Dados do usuário ou null
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
+   * @returns {Object} Dados do usuário, com has_account = 0 se ele não tem login, ou null
    */
-  static async findByPhone(phone) {
-    const [users] = await pool.query(
-      'SELECT id, name, email, phone FROM users WHERE phone = ?',
+  static async findByPhone(phone, db = pool) {
+    const [users] = await db.query(
+      'SELECT id, name, email, phone, role, password IS NOT NULL AS has_account FROM users WHERE phone = ?',
       [phone]
     );
 
@@ -264,7 +276,7 @@ class User {
 
     const query = `UPDATE users SET ${updateFields.join(', ')} WHERE id = ?`;
 
-    await pool.query(query, updateValues);
+    await pool.query(query, updateValues).catch(rejectDuplicate);
 
     // Retornar dados atualizados
     const [updatedUser] = await pool.query(

@@ -104,7 +104,7 @@ class AppointmentService {
     const newClient = clientId ? null : parseNewClient({ clientName, clientPhone });
 
     return withAgenda(registered ? [barberId, registered.id] : [barberId], async (connection) => {
-      const client = registered || (await User.findOrCreateClient(newClient, connection)).user;
+      const client = registered || (await User.findOrCreateClient(newClient, connection));
       const appointment = await this.book({ userId: client.id, barberId, service, date, time }, connection);
 
       return { ...appointment, client: { id: client.id, name: client.name, phone: client.phone } };
