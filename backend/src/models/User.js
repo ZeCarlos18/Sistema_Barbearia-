@@ -171,6 +171,11 @@ class User {
     return result.affectedRows > 0;
   }
 
+  /** Trocar a foto de um barbeiro. */
+  static async updateAvatar(id, avatar) {
+    await pool.query('UPDATE users SET avatar = ? WHERE id = ? AND role = "barber"', [avatar, id]);
+  }
+
   /**
    * Buscar usuário por telefone
    * @param {String} phone - Telefone do usuário
