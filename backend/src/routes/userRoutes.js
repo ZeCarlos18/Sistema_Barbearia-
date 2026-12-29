@@ -4,6 +4,7 @@ const User = require('../models/User');
 const UserController = require('../controllers/UserController');
 const ReminderPreferenceController = require('../controllers/ReminderPreferenceController');
 const { authenticate, requireAdmin } = require('../middlewares/auth');
+const { handleError } = require('../utils/errorHandler');
 
 // Buscar todos os barbeiros (requer login; usado na tela de agendamento)
 router.get('/barbers', authenticate, async (req, res) => {
@@ -15,12 +16,7 @@ router.get('/barbers', authenticate, async (req, res) => {
       data: barbers
     });
   } catch (error) {
-    console.error('Erro ao buscar barbeiros:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Erro ao buscar barbeiros',
-      error: error.message
-    });
+    handleError(res, error, 'Erro ao buscar barbeiros');
   }
 });
 
@@ -74,12 +70,7 @@ router.get('/:id', authenticate, requireAdmin, async (req, res) => {
       data: user
     });
   } catch (error) {
-    console.error('Erro ao buscar usuário:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Erro ao buscar usuário',
-      error: error.message
-    });
+    handleError(res, error, 'Erro ao buscar usuário');
   }
 });
 

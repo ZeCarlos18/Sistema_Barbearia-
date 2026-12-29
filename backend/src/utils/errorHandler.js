@@ -30,8 +30,7 @@ const handleError = (res, error, defaultMessage, context = 'Server', defaultStat
   // 3. Envia a resposta limpa para o cliente
     return res.status(finalStatus).json({
     success: false,
-    message: defaultMessage,
-    error: error.message
+    message: defaultMessage.replace(/:$/, '')
     });
 };
 

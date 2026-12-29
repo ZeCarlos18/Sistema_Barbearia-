@@ -267,6 +267,21 @@ npm test           # Executar testes
 
 
 
+## 📡 Respostas da API
+
+- **Sucesso:** `{ "success": true, "data": ... }`. Sem conteúdo, `data` vem `null`.
+- **Falha:** `{ "success": false, "message": "...", "error": { "code": "NOT_FOUND", "message": "..." } }`.
+  A tela decide pelo `code`; `message` é o texto para a pessoa.
+- **Valores** em reais vêm como número.
+- **Listas por página:** `GET /api/notifications`, `GET /api/appointments/my` e `GET /api/appointments`
+  aceitam `?page=1&limit=20` (até 100) e respondem também com
+  `"meta": { "page": 1, "limit": 20, "total": 57 }`. Sem esses parâmetros, vem a lista inteira.
+
+O formato é garantido em `backend/src/middlewares/responseFormat.js`, e a paginação fica em
+`backend/src/utils/pagination.js`.
+
+---
+
 ## ⏰ Rotinas Automáticas
 
 O servidor confere a cada minuto os lembretes, as ofertas vencidas da fila de espera e os

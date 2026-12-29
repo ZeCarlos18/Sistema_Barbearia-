@@ -24,24 +24,15 @@ class BarberController {
         return res.status(404).json({ success: false, message: 'Barbeiro não encontrado' });
       }
 
-      const appointments = await Appointment.findByBarberId(id);
-
       const { date: today } = shopNow();
-      const todayAppointments = appointments.filter(apt => apt.date === today && apt.status !== 'cancelled');
+      const todayAppointments = await Appointment.findBarberDay(id, today);
       const billing = summarizeBilling(todayAppointments);
 
-      // A lista vem do mais novo para o mais antigo; aqui interessam os primeiros a acontecer
-      const upcomingAppointments = appointments
-        .filter(apt => apt.date > today && apt.status !== 'cancelled')
-        .reverse()
-        .slice(0, 10);
+      // A partir do fim do dia de hoje
+      const upcomingAppointments = await Appointment.findNextOfBarber(id, { date: today, time: '24:00' }, 10);
 
-      const completedAppointments = appointments.filter(apt => apt.status === 'completed');
-      const cancelledAppointments = appointments.filter(apt => apt.status === 'cancelled');
-
-      const unavailabilities = await Unavailability.findByBarberId(id);
-      const activeUnavailabilities = unavailabilities.filter(unav => unav.start_date <= today && unav.end_date >= today);
-
+      const totals = await Appointment.countOfBarber(id);
+      const activeUnavailabilities = await Unavailability.findActiveUnavailabilities(id, today);
       const services = await Service.findAll();
 
       return res.json({
@@ -60,11 +51,11 @@ class BarberController {
             today: todayAppointments,
             upcoming: upcomingAppointments,
             statistics: {
-              totalAppointments: appointments.length,
-              completedAppointments: completedAppointments.length,
-              cancelledAppointments: cancelledAppointments.length,
-              pendingAppointments: appointments.filter(apt => apt.status === 'pending').length,
-              confirmedAppointments: appointments.filter(apt => apt.status === 'confirmed').length,
+              totalAppointments: totals.total,
+              completedAppointments: totals.completed,
+              cancelledAppointments: totals.cancelled,
+              pendingAppointments: totals.pending,
+              confirmedAppointments: totals.confirmed,
               forecastToday: billing.forecast,
               billedToday: billing.billed,
               remainingToday: billing.remaining,

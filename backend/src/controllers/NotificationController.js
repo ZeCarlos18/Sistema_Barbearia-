@@ -1,5 +1,6 @@
 const Notification = require('../models/Notification');
 const { handleError } = require('../utils/errorHandler');
+const { parsePage } = require('../utils/pagination');
 
 class NotificationController {
   static async getByUser(req, res) {
@@ -13,12 +14,9 @@ class NotificationController {
         });
       }
 
-      const notifications = await Notification.findByUserId(userId);
+      const notifications = await Notification.findByUserId(userId, parsePage(req.query));
 
-      res.json({
-        success: true,
-        data: notifications
-      });
+      res.json({ success: true, ...notifications });
     } catch (error) {
       handleError(res, error, 'Erro ao buscar notificações:', 'NotificationController');
     }

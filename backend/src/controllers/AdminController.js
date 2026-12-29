@@ -61,17 +61,17 @@ class AdminController {
       // 6. Validação de Duplicatas (Nome, Email e Telefone)
       const existingByName = await User.findByName(name.trim());
       if (existingByName) {
-        return res.status(409).json({ success: false, message: 'Já existe um profissional registado com este nome exato.' });
+        return res.status(409).json({ success: false, message: 'Já existe um profissional registado com este nome exato.', error: { code: 'ALREADY_EXISTS' } });
       }
 
       const existingByEmail = await User.findByEmail(email.trim().toLowerCase());
       if (existingByEmail) {
-        return res.status(409).json({ success: false, message: 'Este email já está registado no sistema.' });
+        return res.status(409).json({ success: false, message: 'Este email já está registado no sistema.', error: { code: 'ALREADY_EXISTS' } });
       }
 
       const existingByPhone = await User.findByPhone(formattedPhone);
       if (existingByPhone) {
-        return res.status(409).json({ success: false, message: 'Este telefone já está registado no sistema.' });
+        return res.status(409).json({ success: false, message: 'Este telefone já está registado no sistema.', error: { code: 'ALREADY_EXISTS' } });
       }
 
       // 7. Se uma senha manual for informada, ela precisa seguir a mesma política das demais
@@ -102,6 +102,7 @@ class AdminController {
       const responsePayload = {
         success: true,
         message: 'Barbeiro criado com sucesso!',
+        data: newBarber,
         barber: newBarber
       };
 
@@ -146,6 +147,7 @@ class AdminController {
       return res.status(200).json({
         success: true,
         total: barbers.length,
+        data: barbers,
         barbers
       });
     } catch (error) {
@@ -205,6 +207,7 @@ class AdminController {
       return res.status(200).json({
         success: true,
         message: 'Barbeiro desativado com sucesso',
+        data: barber,
         barber
       });
     } catch (error) {
@@ -230,6 +233,7 @@ class AdminController {
       return res.status(200).json({
         success: true,
         message: 'Barbeiro excluído com sucesso',
+        data: barber,
         barber
       });
     } catch (error) {
