@@ -60,24 +60,19 @@ class PasswordReset {
    */
   static async findValidByToken(token) {
     const tokenHash = this.hashToken(token);
-    const connection = await pool.getConnection();
 
-    try {
-      const [rows] = await connection.query(
-        `SELECT pr.id, pr.user_id, u.email, u.name
-         FROM password_resets pr
-         INNER JOIN users u ON u.id = pr.user_id
-         WHERE pr.token_hash = ?
-           AND pr.used_at IS NULL
-           AND pr.expires_at > NOW()
-         LIMIT 1`,
-        [tokenHash]
-      );
+    const [rows] = await pool.query(
+      `SELECT pr.id, pr.user_id, u.email, u.name
+       FROM password_resets pr
+       INNER JOIN users u ON u.id = pr.user_id
+       WHERE pr.token_hash = ?
+         AND pr.used_at IS NULL
+         AND pr.expires_at > NOW()
+       LIMIT 1`,
+      [tokenHash]
+    );
 
-      return rows.length > 0 ? rows[0] : null;
-    } finally {
-      connection.release();
-    }
+    return rows.length > 0 ? rows[0] : null;
   }
 
   /**
@@ -102,21 +97,15 @@ class PasswordReset {
    * @returns {Number} quantidade de pedidos feitos dentro da janela
    */
   static async countRecentRequests(userId, windowSeconds = 60) {
-    const connection = await pool.getConnection();
+    const [rows] = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM password_resets
+       WHERE user_id = ?
+         AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)`,
+      [userId, windowSeconds]
+    );
 
-    try {
-      const [rows] = await connection.query(
-        `SELECT COUNT(*) AS total
-         FROM password_resets
-         WHERE user_id = ?
-           AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)`,
-        [userId, windowSeconds]
-      );
-
-      return Number(rows[0]?.total || 0);
-    } finally {
-      connection.release();
-    }
+    return Number(rows[0]?.total || 0);
   }
 
   /**
@@ -124,17 +113,11 @@ class PasswordReset {
    * @returns {Number} quantidade de registros removidos
    */
   static async deleteExpired() {
-    const connection = await pool.getConnection();
+    const [result] = await pool.query(
+      'DELETE FROM password_resets WHERE expires_at < DATE_SUB(NOW(), INTERVAL 7 DAY)'
+    );
 
-    try {
-      const [result] = await connection.query(
-        'DELETE FROM password_resets WHERE expires_at < DATE_SUB(NOW(), INTERVAL 7 DAY)'
-      );
-
-      return result.affectedRows;
-    } finally {
-      connection.release();
-    }
+    return result.affectedRows;
   }
 }
 

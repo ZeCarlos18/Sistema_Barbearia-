@@ -4,6 +4,7 @@ const EmailService = require('../services/EmailService');
 const jwt = require('jsonwebtoken');
 const { handleError } = require('../utils/errorHandler');
 const { withTransaction } = require('../utils/withTransaction');
+const { STRONG_PASSWORD_RULE, isStrongPassword } = require('../utils/passwordPolicy');
 
 // Validade do link enviado por e-mail (em minutos)
 const RESET_TOKEN_EXPIRES_IN_MINUTES = Number(process.env.RESET_TOKEN_EXPIRES_MINUTES || 30);
@@ -365,11 +366,10 @@ static async register(req, res) {
         });
       }
 
-      const passwordRegex = /^(?=.*[A-Z])(?=.*[!@#$%^&*])(?=.{6,})/;
-      if (!passwordRegex.test(newPassword)) {
+      if (!isStrongPassword(newPassword)) {
         return res.status(400).json({
           success: false,
-          message: 'Nova senha deve ter no mínimo 6 caracteres, uma letra maiúscula e um caractere especial'
+          message: `Nova senha ${STRONG_PASSWORD_RULE}`
         });
       }
 
