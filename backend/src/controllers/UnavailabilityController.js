@@ -2,9 +2,9 @@ const Unavailability = require('../models/Unavailability');
 const Notification = require('../models/Notification');
 const Appointment = require('../models/Appointment');
 const { handleError } = require('../utils/errorHandler');
-const { withTransaction } = require('../utils/withTransaction');
+const { withAgenda } = require('../services/withAgenda');
 const AppError = require('../utils/AppError');
-const { isDate, isTime } = require('../utils/validation');
+const { isDate, isId, isTime } = require('../utils/validation');
 
 /** Confere as datas e horas de um bloqueio. Sem hora, ele vale o dia todo. */
 const validatePeriod = ({ startDate, endDate, startTime, endTime }) => {
@@ -45,21 +45,20 @@ class UnavailabilityController {
       }
 
       validatePeriod({ startDate, endDate, startTime, endTime });
+      if (!isId(barberId)) throw new AppError(400, 'VALIDATION_ERROR', 'Informe um barbeiro válido.');
 
-      const conflictingAppointments = await Unavailability.findConflictingAppointments(
-        barberId,
-        startDate,
-        endDate,
-        startTime,
-        endTime
-      );
+      const { unavailability, affected } = await withAgenda([barberId], async (connection) => {
+        const conflicts = await Unavailability.findConflictingAppointments(
+          barberId,
+          startDate,
+          endDate,
+          startTime,
+          endTime,
+          connection
+        );
+        await UnavailabilityController.handleConflictingAppointments(barberId, conflicts, action, connection);
 
-      const unavailability = await withTransaction(async (connection) => {
-        if (conflictingAppointments.length > 0) {
-          await UnavailabilityController.handleConflictingAppointments(barberId, conflictingAppointments, action, connection);
-        }
-
-        return Unavailability.create({
+        const created = await Unavailability.create({
           barberId,
           startDate,
           endDate,
@@ -68,12 +67,14 @@ class UnavailabilityController {
           reason,
           action
         }, connection);
+
+        return { unavailability: created, affected: conflicts.length };
       });
 
       res.status(201).json({
         success: true,
         data: unavailability,
-        affectedAppointments: conflictingAppointments.length
+        affectedAppointments: affected
       });
     } catch (error) {
       handleError(res, error, 'Erro ao criar indisponibilidade:', 'UnavailabilityController');

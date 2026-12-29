@@ -1,5 +1,12 @@
 const pool = require('../database');
+const AppError = require('../utils/AppError');
 const { toMinutes, toTime } = require('../utils/scheduleHelper');
+
+/** O banco recusa dois atendimentos ativos do mesmo barbeiro no mesmo horário. */
+const rejectTakenSlot = (error) => {
+  if (error.code === 'ER_DUP_ENTRY') throw new AppError(409, 'SLOT_TAKEN', 'Este horário já está ocupado.');
+  throw error;
+};
 
 class Appointment {
   // Fim do atendimento. Os registros anteriores a end_time usam a duração do serviço.
@@ -19,7 +26,7 @@ class Appointment {
     const [result] = await db.query(
       "INSERT INTO appointments (user_id, barber_id, service_id, price, date, time, end_time, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW(), NOW())",
       [userId, barberId, serviceId, price, date, time, endTime]
-    );
+    ).catch(rejectTakenSlot);
 
     return {
       id: result.insertId,
@@ -173,10 +180,11 @@ class Appointment {
    * Buscar agendamentos de um usuário em uma data específica
    * @param {Number} userId - ID do usuário
    * @param {String} date - Data no formato YYYY-MM-DD
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Array} Lista de agendamentos do usuário na data
    */
-  static async findByUserAndDate(userId, date) {
-    const [rows] = await pool.query(`
+  static async findByUserAndDate(userId, date, db = pool) {
+    const [rows] = await db.query(`
       SELECT a.*, b.name as barber_name, s.name as service_name
       FROM appointments a
       LEFT JOIN users b ON a.barber_id = b.id
@@ -240,7 +248,7 @@ class Appointment {
     const [result] = await db.query(
       'UPDATE appointments SET status = ?, updated_at = NOW() WHERE id = ?',
       [status, id]
-    );
+    ).catch(rejectTakenSlot);
 
     if (result.affectedRows === 0) {
       return null;

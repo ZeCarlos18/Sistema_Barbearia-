@@ -1,18 +1,41 @@
-/**
- * Acrescenta appointments.end_time aos bancos criados antes dessa coluna.
- * Não altera nenhum registro e não faz nada quando a coluna já existe.
- * @param {Object} db - Pool ou conexão
- */
+/** Acrescenta appointments.end_time aos bancos criados antes dessa coluna. */
 async function ensureAppointmentEndTime(db) {
   const [columns] = await db.query("SHOW COLUMNS FROM appointments LIKE 'end_time'");
   if (columns.length > 0) return;
 
-  try {
-    await db.query('ALTER TABLE appointments ADD COLUMN end_time TIME NULL DEFAULT NULL');
-  } catch (error) {
-    // Outra instância do servidor pode ter criado a coluna ao mesmo tempo
-    if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+  await db.query('ALTER TABLE appointments ADD COLUMN end_time TIME NULL DEFAULT NULL');
+}
+
+/**
+ * Impede no banco dois atendimentos ativos do mesmo barbeiro no mesmo horário.
+ * Fora dos status ativos a expressão é nula, e o índice aceita nulos repetidos.
+ */
+async function ensureUniqueActiveSlot(db) {
+  const [indexes] = await db.query("SHOW INDEX FROM appointments WHERE Key_name = 'uk_active_slot'");
+  if (indexes.length > 0) return;
+
+  await db.query(`
+    ALTER TABLE appointments
+      ADD UNIQUE KEY uk_active_slot
+        ((IF(status IN ('pending', 'confirmed'), barber_id, NULL)), date, time)
+  `);
+}
+
+/**
+ * Acrescenta ao banco o que o código espera encontrar. Não altera nenhum registro e não faz nada
+ * no que já existe. Se um passo falhar, avisa e segue para os outros.
+ * @param {Object} db - Pool ou conexão
+ */
+async function prepareDatabase(db) {
+  for (const step of [ensureAppointmentEndTime, ensureUniqueActiveSlot]) {
+    try {
+      await step(db);
+    } catch (error) {
+      // Outra instância do servidor pode ter feito o mesmo ao mesmo tempo
+      if (error.code === 'ER_DUP_FIELDNAME') continue;
+      console.error(`⚠️  Preparação do banco incompleta em ${step.name}:`, error.message);
+    }
   }
 }
 
-module.exports = { ensureAppointmentEndTime };
+module.exports = { prepareDatabase };

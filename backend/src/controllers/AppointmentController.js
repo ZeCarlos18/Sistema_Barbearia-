@@ -3,10 +3,10 @@ const Waitlist = require('../models/Waitlist');
 const Notification = require('../models/Notification');
 const AppointmentService = require('../services/AppointmentService');
 const AvailabilityService = require('../services/AvailabilityService');
+const { withAgenda } = require('../services/withAgenda');
 const AppError = require('../utils/AppError');
 const { isDate, isId } = require('../utils/validation');
 const { handleError } = require('../utils/errorHandler')
-const { withTransaction } = require('../utils/withTransaction');
 
 /** Horários livres de um barbeiro numa data, depois de conferir os dois. */
 const findDay = (barberId, date) => {
@@ -225,7 +225,13 @@ class AppointmentController {
         ? appointment.time.substring(0, 5)
         : `${String(appointment.time.getHours()).padStart(2, '0')}:${String(appointment.time.getMinutes()).padStart(2, '0')}`;
 
-      const canceledAppointment = await withTransaction(async (connection) => {
+      const canceledAppointment = await withAgenda([appointment.barber_id], async (connection) => {
+        // Outro pedido pode ter mudado o agendamento enquanto este esperava a vez
+        const current = await Appointment.findById(id, connection);
+        if (!['pending', 'confirmed'].includes(current?.status)) {
+          throw new AppError(409, 'INVALID_STATUS', 'Este agendamento não pode ser cancelado.');
+        }
+
         const canceled = await Appointment.updateStatus(id, 'cancelled', connection);
 
         // Notificar o próximo na fila de espera para este slot

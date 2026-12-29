@@ -5,9 +5,9 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const AppointmentService = require('../services/AppointmentService');
 const AvailabilityService = require('../services/AvailabilityService');
+const { withAgenda } = require('../services/withAgenda');
 const AppError = require('../utils/AppError');
 const { handleError } = require('../utils/errorHandler');
-const { withTransaction } = require('../utils/withTransaction');
 
 class WaitlistController {
   // ─── CLIENT ENDPOINTS ────────────────────────────────────────────────────────
@@ -113,7 +113,13 @@ class WaitlistController {
         : `${String(entry.time.getHours()).padStart(2, '0')}:${String(entry.time.getMinutes()).padStart(2, '0')}`;
 
       const service = await Service.findById(entry.service_id);
-      const newAppointment = await withTransaction(async (connection) => {
+      const newAppointment = await withAgenda([entry.barber_id, entry.user_id], async (connection) => {
+        // Outro pedido pode ter respondido à oferta enquanto este esperava a vez
+        const current = await Waitlist.findById(id, connection);
+        if (current.status !== 'notified') {
+          throw new AppError(409, 'INVALID_STATUS', 'Esta vaga não está mais disponível para confirmação.');
+        }
+
         const appointment = await AppointmentService.book({
           userId: entry.user_id,
           barberId: entry.barber_id,
@@ -127,7 +133,7 @@ class WaitlistController {
         return appointment;
       }).catch(async (error) => {
         // O horário deixou de estar livre: a oferta não vale mais
-        if (error instanceof AppError) await Waitlist.updateStatus(id, 'expired');
+        if (['SLOT_TAKEN', 'BARBER_UNAVAILABLE'].includes(error.code)) await Waitlist.updateStatus(id, 'expired');
         throw error;
       });
 
@@ -156,7 +162,12 @@ class WaitlistController {
         : `${String(entry.time.getHours()).padStart(2, '0')}:${String(entry.time.getMinutes()).padStart(2, '0')}`;
 
       const timeoutMinutes = parseInt(process.env.WAITLIST_TIMEOUT_MINUTES) || 15;
-      await withTransaction(async (connection) => {
+      await withAgenda([entry.barber_id], async (connection) => {
+        const current = await Waitlist.findById(id, connection);
+        if (current.status !== 'notified') {
+          throw new AppError(409, 'INVALID_STATUS', 'Esta entrada não pode ser recusada no momento.');
+        }
+
         await Waitlist.updateStatus(id, 'cancelled', connection);
 
         const next = await Waitlist.getFirstWaiting(entry.barber_id, dateStr, timeStr, connection);

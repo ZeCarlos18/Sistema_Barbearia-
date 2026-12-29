@@ -2,9 +2,9 @@ const Appointment = require('../models/Appointment');
 const Service = require('../models/Service');
 const User = require('../models/User');
 const AvailabilityService = require('./AvailabilityService');
+const { withAgenda } = require('./withAgenda');
 const AppError = require('../utils/AppError');
 const { isDate, isId, isTime } = require('../utils/validation');
-const { withTransaction } = require('../utils/withTransaction');
 
 const CLIENT_NAME = /^[A-Za-zÀ-ÖØ-öø-ÿ\s]+$/;
 
@@ -44,7 +44,7 @@ class AppointmentService {
   /**
    * Marcar um horário livre. Todo agendamento novo passa por aqui
    * @param {Object} booking - {userId, barberId, service, date, time, ignoreOfferId}
-   * @param {Object} connection - Conexão da transação em andamento
+   * @param {Object} connection - Conexão de withAgenda, com a agenda do barbeiro reservada
    */
   static async book({ userId, barberId, service, date, time, ignoreOfferId }, connection) {
     await AvailabilityService.assertAvailable(
@@ -59,15 +59,15 @@ class AppointmentService {
   static async createForClient({ userId, barberId, serviceId, date, time }) {
     const service = await this.validateRequest({ barberId, serviceId, date, time });
 
-    // O cliente pode ter vários agendamentos no dia, mas não dois no mesmo horário
-    const sameDay = await Appointment.findByUserAndDate(userId, date);
-    if (sameDay.some((apt) => apt.time.startsWith(time) && apt.status !== 'cancelled')) {
-      throw new AppError(409, 'SLOT_TAKEN', 'Você já tem um agendamento marcado para este mesmo horário.');
-    }
+    return withAgenda([barberId, userId], async (connection) => {
+      // O cliente pode ter vários agendamentos no dia, mas não dois no mesmo horário
+      const sameDay = await Appointment.findByUserAndDate(userId, date, connection);
+      if (sameDay.some((apt) => apt.time.startsWith(time) && apt.status !== 'cancelled')) {
+        throw new AppError(409, 'SLOT_TAKEN', 'Você já tem um agendamento marcado para este mesmo horário.');
+      }
 
-    return withTransaction((connection) =>
-      this.book({ userId, barberId, service, date, time }, connection)
-    );
+      return this.book({ userId, barberId, service, date, time }, connection);
+    });
   }
 
   /** Registro feito pelo barbeiro ou pelo chefe (RF26), para um cliente com ou sem cadastro. */
@@ -80,7 +80,7 @@ class AppointmentService {
     }
     const newClient = clientId ? null : parseNewClient({ clientName, clientPhone });
 
-    return withTransaction(async (connection) => {
+    return withAgenda(registered ? [barberId, registered.id] : [barberId], async (connection) => {
       const client = registered || (await User.findOrCreateClient(newClient, connection)).user;
       const appointment = await this.book({ userId: client.id, barberId, service, date, time }, connection);
 

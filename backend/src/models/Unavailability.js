@@ -49,10 +49,10 @@ class Unavailability {
   }
 
   /** Agendamentos que acontecem, no todo ou em parte, dentro do período de um bloqueio. */
-  static async findConflictingAppointments(barberId, startDate, endDate, startTime, endTime) {
+  static async findConflictingAppointments(barberId, startDate, endDate, startTime, endTime, db = pool) {
     const { start, end } = blockPeriod({ start_time: startTime, end_time: endTime });
 
-    const [rows] = await pool.query(`
+    const [rows] = await db.query(`
       SELECT a.id, a.user_id, a.date, a.time, u.name as user_name, u.email as user_email, s.name as service_name
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
