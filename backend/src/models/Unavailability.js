@@ -45,7 +45,8 @@ class Unavailability {
     const { start, end } = blockPeriod({ start_time: startTime, end_time: endTime });
 
     const [rows] = await db.query(`
-      SELECT a.id, a.user_id, a.date, a.time, u.name as user_name, u.email as user_email, s.name as service_name
+      SELECT a.id, a.user_id, a.date, a.time, u.name as user_name, u.email as user_email,
+             ${Appointment.SERVICE_NAMES} as service_name
       FROM appointments a
       LEFT JOIN users u ON a.user_id = u.id
       LEFT JOIN services s ON a.service_id = s.id

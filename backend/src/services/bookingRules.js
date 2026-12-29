@@ -2,9 +2,12 @@ const Appointment = require('../models/Appointment');
 const Service = require('../models/Service');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
+const { combineServices } = require('../utils/combineServices');
 const { overlaps, toMinutes, toTime } = require('../utils/scheduleHelper');
 const { startOf } = require('../utils/shopTime');
 const { isDate, isId, isTime } = require('../utils/validation');
+
+const MAX_SERVICES = 10;
 
 function assertFuture({ date, time }) {
   if (startOf({ date, time }) <= new Date()) {
@@ -12,17 +15,37 @@ function assertFuture({ date, time }) {
   }
 }
 
-/** Confere os campos de um pedido de horário e devolve o serviço escolhido. */
-async function validateRequest({ barberId, serviceId, date, time }) {
-  if (!isId(barberId) || !isId(serviceId) || !isDate(date) || !isTime(time)) {
+/**
+ * Buscar os serviços de um pedido, que vêm em serviceIds ou, quando é um só, em serviceId
+ * @returns {Array} Ativos ou não, na ordem escolhida
+ */
+async function findServices({ serviceIds, serviceId }) {
+  const list = serviceIds ?? [serviceId];
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_SERVICES || !list.every(isId)) {
+    throw new AppError(400, 'VALIDATION_ERROR', `Escolha de 1 a ${MAX_SERVICES} serviços válidos.`);
+  }
+
+  const ids = list.map(Number);
+  if (new Set(ids).size < ids.length) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Cada serviço só pode entrar uma vez no mesmo agendamento.');
+  }
+
+  const services = await Service.findByIds(ids);
+  if (services.length < ids.length) throw new AppError(404, 'NOT_FOUND', 'Serviço não encontrado.');
+  return services;
+}
+
+/** Confere os campos de um pedido de horário e devolve os serviços, como em combineServices. */
+async function validateRequest({ barberId, serviceIds, serviceId, date, time }) {
+  if (!isId(barberId) || !isDate(date) || !isTime(time)) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Informe barbeiro, serviço, data e horário válidos.');
   }
 
-  const service = await Service.findById(serviceId);
-  if (!service?.active) throw new AppError(404, 'NOT_FOUND', 'Serviço não encontrado.');
+  const services = await findServices({ serviceIds, serviceId });
+  if (!services.every(({ active }) => active)) throw new AppError(404, 'NOT_FOUND', 'Serviço não encontrado.');
 
   assertFuture({ date, time });
-  return service;
+  return combineServices(services);
 }
 
 /**
@@ -55,4 +78,4 @@ async function assertClientFree(
   }
 }
 
-module.exports = { assertClientFree, assertFuture, validateRequest };
+module.exports = { assertClientFree, assertFuture, findServices, validateRequest };

@@ -52,6 +52,18 @@ class Service {
   }
 
   /**
+   * Buscar serviços pelos IDs, ativos ou não
+   * @param {Array} ids - IDs dos serviços
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
+   * @returns {Array} Os encontrados, na ordem de `ids`
+   */
+  static async findByIds(ids, db = pool) {
+    const [rows] = await db.query('SELECT * FROM services WHERE id IN (?)', [ids]);
+
+    return rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  }
+
+  /**
    * Atualizar serviço
    * @param {Number} id - ID do serviço
    * @param {Object} serviceData - Dados atualizados do serviço
@@ -97,7 +109,9 @@ class Service {
       `DELETE FROM services
        WHERE id = ?
          AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.service_id = services.id)
-         AND NOT EXISTS (SELECT 1 FROM waitlist_entries w WHERE w.service_id = services.id)`,
+         AND NOT EXISTS (SELECT 1 FROM waitlist_entries w WHERE w.service_id = services.id)
+         AND NOT EXISTS (SELECT 1 FROM appointment_extra_services e WHERE e.service_id = services.id)
+         AND NOT EXISTS (SELECT 1 FROM waitlist_extra_services e WHERE e.service_id = services.id)`,
       [id]
     );
 

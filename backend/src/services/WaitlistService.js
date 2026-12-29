@@ -9,28 +9,27 @@ const { startOf } = require('../utils/shopTime');
 
 class WaitlistService {
   /** Entrar na fila de um horário ocupado. */
-  static async join({ userId, barberId, serviceId, date, time }) {
-    const service = await validateRequest({ barberId, serviceId, date, time });
+  static async join({ userId, barberId, serviceIds, serviceId, date, time }) {
+    const booking = await validateRequest({ barberId, serviceIds, serviceId, date, time });
+    const { duration, mustEndByClosing } = booking;
 
     return withAgenda([barberId, userId], async (connection) => {
       // Só entra na fila de um horário tomado: o livre se agenda, e fora do expediente não há vaga
-      const status = await AvailabilityService.getStatus(
-        { barberId, date, time, duration: service.duration },
+      const slot = await AvailabilityService.getSlot(
+        { barberId, date, time, duration, mustEndByClosing },
         connection
       );
-      if (status === 'available') {
+      if (slot.status === 'available') {
         throw new AppError(400, 'VALIDATION_ERROR', 'Este horário está disponível. Faça o agendamento diretamente.');
       }
-      if (status !== 'occupied') {
-        throw new AppError(409, 'BARBER_UNAVAILABLE', 'O barbeiro não atende neste dia ou horário.');
-      }
+      if (slot.status !== 'occupied') throw AvailabilityService.refusal(slot, duration);
 
-      await assertClientFree({ userId, date, time, duration: service.duration }, connection);
+      await assertClientFree({ userId, date, time, duration }, connection);
       if (await Waitlist.findByUserBarberDateTime(userId, barberId, date, time, connection)) {
         throw new AppError(409, 'ALREADY_EXISTS', 'Você já está na fila de espera para este horário.');
       }
 
-      return Waitlist.create({ userId, barberId, serviceId, date, time }, connection);
+      return Waitlist.create({ userId, barberId, booking, date, time }, connection);
     });
   }
 
@@ -44,7 +43,7 @@ class WaitlistService {
 
   /**
    * Oferecer os horários livres de um dia a quem espera por eles. Chamar depois de liberar um
-   * período da agenda. Cada horário vai para o primeiro da fila cujo serviço cabe nele, e a
+   * período da agenda. Cada horário vai para o primeiro da fila cujos serviços cabem nele, e a
    * oferta reserva o horário até a resposta ou o fim do prazo.
    * @param {Number} barberId - ID do barbeiro
    * @param {String} date - Data no formato YYYY-MM-DD
@@ -55,10 +54,13 @@ class WaitlistService {
       if (startOf({ date, time }) <= new Date()) continue;
 
       for (const entry of await Waitlist.getFullWaitlist(barberId, date, time, connection)) {
-        const status = await AvailabilityService.getStatus(
-          { barberId, date, time, duration: entry.service_duration },
-          connection
-        );
+        const { status } = await AvailabilityService.getSlot({
+          barberId,
+          date,
+          time,
+          duration: entry.service_duration,
+          mustEndByClosing: entry.service_ids.length > 1
+        }, connection);
         if (status !== 'available') continue;
 
         await this.offer({ ...entry, barber_id: barberId }, connection);

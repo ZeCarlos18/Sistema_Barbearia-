@@ -9,9 +9,9 @@ class WaitlistController {
 
   static async join(req, res) {
     try {
-      const { barberId, serviceId, date, time } = req.body;
+      const { barberId, serviceIds, serviceId, date, time } = req.body;
 
-      const entry = await WaitlistService.join({ userId: req.userId, barberId, serviceId, date, time });
+      const entry = await WaitlistService.join({ userId: req.userId, barberId, serviceIds, serviceId, date, time });
       const position = await Waitlist.getPositionInQueue(entry.id);
 
       res.status(201).json({

@@ -9,6 +9,7 @@ const WaitlistService = require('./WaitlistService');
 const { assertClientFree, assertFuture, validateRequest } = require('./bookingRules');
 const { withAgenda } = require('./withAgenda');
 const AppError = require('../utils/AppError');
+const { combineServices } = require('../utils/combineServices');
 const { slotOf, toMinutes, toTime } = require('../utils/scheduleHelper');
 const { startOf } = require('../utils/shopTime');
 const { isDate, isId, isTime } = require('../utils/validation');
@@ -73,31 +74,33 @@ async function onAppointment(id, fn, { withClient = false } = {}) {
 class AppointmentService {
   /**
    * Marcar um horário livre. Todo agendamento novo passa por aqui
-   * @param {Object} booking - {userId, barberId, service, date, time, ignoreOfferId}
+   * @param {Object} request - {userId, barberId, booking, date, time, ignoreOfferId}, com booking
+   *   de combineServices
    * @param {Object} connection - Conexão de withAgenda, com a agenda do barbeiro reservada
    */
-  static async book({ userId, barberId, service, date, time, ignoreOfferId }, connection) {
+  static async book({ userId, barberId, booking, date, time, ignoreOfferId }, connection) {
+    const { duration, mustEndByClosing } = booking;
     await AvailabilityService.assertAvailable(
-      { barberId, date, time, duration: service.duration, ignoreOfferId },
+      { barberId, date, time, duration, mustEndByClosing, ignoreOfferId },
       connection
     );
 
-    return Appointment.create({ userId, barberId, service, date, time }, connection);
+    return Appointment.create({ userId, barberId, booking, date, time }, connection);
   }
 
   /** Agendamento feito pelo próprio cliente. */
-  static async createForClient({ userId, barberId, serviceId, date, time }) {
-    const service = await validateRequest({ barberId, serviceId, date, time });
+  static async createForClient({ userId, barberId, serviceIds, serviceId, date, time }) {
+    const booking = await validateRequest({ barberId, serviceIds, serviceId, date, time });
 
     return withAgenda([barberId, userId], async (connection) => {
-      await assertClientFree({ userId, date, time, duration: service.duration }, connection);
-      return this.book({ userId, barberId, service, date, time }, connection);
+      await assertClientFree({ userId, date, time, duration: booking.duration }, connection);
+      return this.book({ userId, barberId, booking, date, time }, connection);
     });
   }
 
   /** Registro feito pelo barbeiro ou pelo chefe (RF26), para um cliente com ou sem cadastro. */
-  static async createManual({ barberId, serviceId, date, time, clientId, clientName, clientPhone }) {
-    const service = await validateRequest({ barberId, serviceId, date, time });
+  static async createManual({ barberId, serviceIds, serviceId, date, time, clientId, clientName, clientPhone }) {
+    const booking = await validateRequest({ barberId, serviceIds, serviceId, date, time });
 
     const registered = clientId ? await User.findById(clientId) : null;
     if (clientId && !registered?.active) {
@@ -107,7 +110,7 @@ class AppointmentService {
 
     return withAgenda(registered ? [barberId, registered.id] : [barberId], async (connection) => {
       const client = registered || (await User.findOrCreateClient(newClient, connection));
-      const appointment = await this.book({ userId: client.id, barberId, service, date, time }, connection);
+      const appointment = await this.book({ userId: client.id, barberId, booking, date, time }, connection);
 
       return { ...appointment, client: { id: client.id, name: client.name, phone: client.phone } };
     });
@@ -116,7 +119,7 @@ class AppointmentService {
   /** Aceite da vaga oferecida pela fila de espera. */
   static async createFromOffer(entryId, userId) {
     const entry = await WaitlistService.findOwnEntry(entryId, userId);
-    const service = await Service.findById(entry.service_id);
+    const booking = combineServices(await Service.findByIds(entry.service_ids));
     const { date, time } = slotOf(entry);
 
     const { appointment, refusal } = await withAgenda([entry.barber_id, userId], async (connection) => {
@@ -125,10 +128,10 @@ class AppointmentService {
 
       try {
         if (offer.expires_at < new Date()) WaitlistService.assertOpenOffer({ status: 'expired' });
-        await assertClientFree({ userId, date, time, duration: service.duration }, connection);
+        await assertClientFree({ userId, date, time, duration: booking.duration }, connection);
 
         const created = await this.book(
-          { userId, barberId: entry.barber_id, service, date, time, ignoreOfferId: entry.id },
+          { userId, barberId: entry.barber_id, booking, date, time, ignoreOfferId: entry.id },
           connection
         );
         await Waitlist.updateStatus(entryId, 'converted', connection);
@@ -220,7 +223,7 @@ class AppointmentService {
     }
   }
 
-  /** Mudar a data e a hora do mesmo agendamento. Cliente, barbeiro, serviço e preço ficam iguais. */
+  /** Mudar a data e a hora do mesmo agendamento. Cliente, barbeiro, serviços e preço ficam iguais. */
   static async reschedule(id, { date, time }, actor) {
     if (!isDate(date) || !isTime(time)) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Informe data e horário válidos.');
@@ -243,10 +246,7 @@ class AppointmentService {
         throw new AppError(400, 'VALIDATION_ERROR', 'Escolha um horário diferente do atual.');
       }
 
-      const duration = appointment.end_time
-        ? toMinutes(appointment.end_time) - toMinutes(appointment.time)
-        : appointment.service_duration;
-
+      const duration = appointment.service_duration;
       await assertClientFree({
         userId,
         date,
@@ -255,10 +255,14 @@ class AppointmentService {
         ignoreAppointmentId: appointment.id,
         who: isOwner(actor, appointment) ? 'Você' : 'O cliente'
       }, connection);
-      await AvailabilityService.assertAvailable(
-        { barberId, date, time, duration, ignoreAppointmentId: appointment.id },
-        connection
-      );
+      await AvailabilityService.assertAvailable({
+        barberId,
+        date,
+        time,
+        duration,
+        mustEndByClosing: appointment.service_ids.length > 1,
+        ignoreAppointmentId: appointment.id
+      }, connection);
 
       const rescheduled = await Appointment.reschedule(
         appointment.id,
