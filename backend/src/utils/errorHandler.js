@@ -28,4 +28,14 @@ const handleError = (res, error, defaultMessage, context = 'Server', defaultStat
     });
 };
 
-module.exports = { handleError };
+/**
+ * Responde uma falha esperada no formato padrão da API
+ * @param {Object} res - O objeto de resposta (response) do Express
+ * @param {Number} status - O status HTTP
+ * @param {String} code - O código que a tela usa para decidir o que fazer (ex: 'NOT_FOUND')
+ * @param {String} message - O texto para a pessoa
+ */
+const sendError = (res, status, code, message) =>
+  res.status(status).json({ success: false, message, error: { code, message } });
+
+module.exports = { handleError, sendError };
