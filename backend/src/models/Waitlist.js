@@ -272,6 +272,20 @@ class Waitlist {
     return rows;
   }
 
+  /** Filas em que a pessoa espera ou tem uma vaga oferecida. */
+  static async findOpenByUserId(userId, db = pool) {
+    const [rows] = await db.query(
+      "SELECT id, barber_id, date, time, status FROM waitlist_entries WHERE user_id = ? AND status IN ('waiting', 'notified')",
+      [userId]
+    );
+    return rows;
+  }
+
+  /** Apagar as filas de dias que passaram há mais de `days` dias. */
+  static async deleteOlderThan(days) {
+    await pool.query('DELETE FROM waitlist_entries WHERE date < DATE_SUB(CURDATE(), INTERVAL ? DAY)', [days]);
+  }
+
   static async notifyEntry(id, db = pool) {
     await db.query(
       `UPDATE waitlist_entries SET status = 'notified', notified_at = NOW(), updated_at = NOW() WHERE id = ?`,

@@ -119,15 +119,23 @@ class User {
   /**
    * Buscar usuário por ID
    * @param {Number} id - ID do usuário
+   * @param {Object} db - Conexão da transação em andamento (padrão: pool)
    * @returns {Object} Dados do usuário ou null
    */
-  static async findById(id) {
-    const [users] = await pool.query(
+  static async findById(id, db = pool) {
+    const [users] = await db.query(
       'SELECT id, name, email, phone, role, active, created_at FROM users WHERE id = ?',
       [id]
     );
 
     return users.length > 0 ? users[0] : null;
+  }
+
+  /** Recusa quem excluiu a própria conta e ainda tem uma sessão aberta. */
+  static assertOpen(user) {
+    if (!user || (user.role === 'client' && !user.active)) {
+      throw new AppError(401, 'UNAUTHENTICATED', 'Esta conta foi excluída.');
+    }
   }
 
   /**
@@ -290,7 +298,7 @@ class User {
    */
   static async findByIdWithPassword(id) {
     const [users] = await pool.query(
-      'SELECT id, name, email, password, phone FROM users WHERE id = ?',
+      'SELECT id, name, email, password, phone, role, active FROM users WHERE id = ?',
       [id]
     );
 

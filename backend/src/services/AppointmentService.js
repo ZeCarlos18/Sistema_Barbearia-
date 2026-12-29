@@ -100,7 +100,7 @@ class AppointmentService {
     const service = await validateRequest({ barberId, serviceId, date, time });
 
     const registered = clientId ? await User.findById(clientId) : null;
-    if (clientId && !registered) {
+    if (clientId && !registered?.active) {
       throw new AppError(404, 'NOT_FOUND', 'Cliente informado não encontrado.');
     }
     const newClient = clientId ? null : parseNewClient({ clientName, clientPhone });

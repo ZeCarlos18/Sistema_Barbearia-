@@ -300,8 +300,14 @@ Authorization: Bearer <JOBS_SECRET>
 A chamada acorda o servidor e executa o que ficou para trás. A resposta traz `done`, `busy` (outro
 servidor está na rotina) ou `failed` para cada rotina. Sem `JOBS_SECRET`, a rota recusa todo mundo.
 
+**Limpeza dos dados antigos.** Com `RETENTION_DAYS=90`, uma vez por dia o servidor apaga as
+notificações e as filas de espera de mais de 90 dias e os links de senha vencidos. Agendamentos nunca
+são apagados. O que sai não volta: antes de definir o valor em um banco em uso, faça um
+[backup](docs/BACKUP.md). Sem `RETENTION_DAYS`, nada é apagado.
+
 ---
 
 ## 📄 Documentos Importantes
 
+- [Backup e restauração do banco](docs/BACKUP.md)
 - [Documento de Visão](https://www.notion.so/Documento-de-Vis-o-334f661c202b804ea8cccdd2d5f397a1?pvs=21)

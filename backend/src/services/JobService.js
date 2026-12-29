@@ -1,5 +1,6 @@
 const AppointmentCompletionService = require('./AppointmentCompletionService');
 const ReminderService = require('./ReminderService');
+const RetentionService = require('./RetentionService');
 const WaitlistExpiryService = require('./WaitlistExpiryService');
 const { runAlone } = require('../utils/runAlone');
 
@@ -7,6 +8,7 @@ const { runAlone } = require('../utils/runAlone');
 const JOBS = {
   waitlist: () => WaitlistExpiryService.processExpiredOffers(),
   completion: () => AppointmentCompletionService.completeFinished(),
+  cleanup: () => RetentionService.clean(),
   reminders: () => ReminderService.sendDue()
 };
 

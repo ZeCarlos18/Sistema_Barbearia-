@@ -70,6 +70,11 @@ class Notification {
     return true;
   }
 
+  /** Apagar as notificações criadas há mais de `days` dias. */
+  static async deleteOlderThan(days) {
+    await pool.query('DELETE FROM notifications WHERE created_at < DATE_SUB(NOW(), INTERVAL ? DAY)', [days]);
+  }
+
   static async delete(id) {
     const [result] = await pool.query(
       'DELETE FROM notifications WHERE id = ?',

@@ -165,6 +165,18 @@ class Appointment {
     return rows;
   }
 
+  /** Agendamentos marcados de um cliente que ainda não começaram, a partir de { date, time }. */
+  static async findNextOfClient(userId, { date, time }, db = pool) {
+    const [rows] = await db.query(`
+      SELECT id, barber_id, date, time
+      FROM appointments
+      WHERE user_id = ? AND status IN ('pending', 'confirmed')
+        AND (date > ? OR (date = ? AND time > ?))
+    `, [userId, date, date, time]);
+
+    return rows;
+  }
+
   /** Totais de um barbeiro: { total, completed, confirmed, pending, cancelled, billed }. */
   static async countOfBarber(barberId) {
     const [[totals]] = await pool.query(

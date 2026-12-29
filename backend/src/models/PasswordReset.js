@@ -109,7 +109,7 @@ class PasswordReset {
   }
 
   /**
-   * Remover tokens expirados/usados antigos (limpeza opcional de manutenção)
+   * Remover tokens vencidos há mais de 7 dias
    * @returns {Number} quantidade de registros removidos
    */
   static async deleteExpired() {

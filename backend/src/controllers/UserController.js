@@ -2,6 +2,7 @@ const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { handleError } = require('../utils/errorHandler'); // <-- Importação do utilitário
 const { STRONG_PASSWORD_RULE, isStrongPassword } = require('../utils/passwordPolicy');
+const AccountService = require('../services/AccountService');
 
 class UserController {
   /**
@@ -17,6 +18,7 @@ class UserController {
       if (!currentUser) {
         return res.status(404).json({ success: false, message: 'Usuário não encontrado' });
       }
+      User.assertOpen(currentUser);
 
       // Preparar dados para atualização
       const updateData = {};
@@ -110,6 +112,7 @@ class UserController {
       if (!found) {
         return res.status(404).json({ success: false, message: 'Usuário não encontrado' });
       }
+      User.assertOpen(found);
 
       const user = {
         id: found.id,
@@ -121,6 +124,26 @@ class UserController {
       return res.status(200).json({ success: true, data: user, user });
     } catch (error) {
       return handleError(res, error, 'Erro ao obter perfil do usuário', 'UserController');
+    }
+  }
+
+  /** GET /api/users/profile/export */
+  static async exportData(req, res) {
+    try {
+      const data = await AccountService.exportData(req.userId);
+      res.set('Cache-Control', 'no-store').json({ success: true, data });
+    } catch (error) {
+      handleError(res, error, 'Erro ao reunir os seus dados', 'UserController');
+    }
+  }
+
+  /** DELETE /api/users/profile */
+  static async deleteAccount(req, res) {
+    try {
+      await AccountService.close(req.userId, req.body.password);
+      res.json({ success: true, message: 'Sua conta foi excluída.' });
+    } catch (error) {
+      handleError(res, error, 'Erro ao excluir a conta', 'UserController');
     }
   }
 }

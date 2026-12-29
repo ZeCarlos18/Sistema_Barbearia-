@@ -51,3 +51,4 @@
 - Tabelas de usuários
 - Tabelas de agendamentos
 - Tabelas de barbeiros
+- Backup e restauração: [BACKUP.md](BACKUP.md)
