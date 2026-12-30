@@ -1,7 +1,7 @@
 const Unavailability = require('../models/Unavailability');
 const Notification = require('../models/Notification');
 const Appointment = require('../models/Appointment');
-const { handleError } = require('../utils/errorHandler');
+const { handleError, sendError } = require('../utils/errorHandler');
 const { withAgenda } = require('../services/withAgenda');
 const WaitlistService = require('../services/WaitlistService');
 const AppError = require('../utils/AppError');
@@ -239,18 +239,21 @@ class UnavailabilityController {
     try {
       const { id } = req.params;
 
-      const deleted = await Unavailability.delete(id);
-
-      if (!deleted) {
-        return res.status(404).json({
-          success: false,
-          message: 'Indisponibilidade não encontrada'
-        });
+      const unavailability = await Unavailability.findById(id);
+      if (!unavailability) {
+        return sendError(res, 404, 'NOT_FOUND', 'Indisponibilidade não encontrada');
       }
+
+      if (req.userRole !== 'admin' && String(req.userId) !== String(unavailability.barber_id)) {
+        return sendError(res, 403, 'FORBIDDEN', 'Barbeiro só pode remover sua própria indisponibilidade');
+      }
+
+      await Unavailability.delete(unavailability.id);
 
       res.json({
         success: true,
-        message: 'Indisponibilidade removida'
+        message: 'Indisponibilidade removida',
+        data: { id: unavailability.id }
       });
     } catch (error) {
       handleError(res, error, 'Erro ao deletar indisponibilidade:', 'UnavailabilityController');
@@ -273,14 +276,15 @@ class UnavailabilityController {
       }
 
       const unavailabilities = await Unavailability.findActiveUnavailabilities(barberId, date, time);
+      const data = { isUnavailable: unavailabilities.length > 0 };
 
-      res.json({
-        success: true,
-        data: {
-          isUnavailable: unavailabilities.length > 0,
-          unavailabilities
-        }
-      });
+      // Os detalhes interessam só ao barbeiro da agenda e ao admin
+      const isOwner = req.userRole === 'barber' && String(req.userId) === String(barberId);
+      if (isOwner || req.userRole === 'admin') {
+        data.unavailabilities = unavailabilities;
+      }
+
+      res.json({ success: true, data });
     } catch (error) {
       handleError(res, error, 'Erro ao verificar disponibilidade:', 'UnavailabilityController');
     }

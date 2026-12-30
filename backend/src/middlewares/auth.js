@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { sendError } = require('../utils/errorHandler');
 const { MIN_LENGTH_RULE, hasMinLength } = require('../utils/passwordPolicy');
 
 /**
@@ -99,19 +100,23 @@ const validatePassword = (req, res, next) => {
   next();
 };
 
-const requireAdmin = (req, res, next) => {
-  if (req.userRole !== 'admin') {
-    return res.status(403).json({
-      success: false,
-      message: 'Acesso negado: apenas administradores podem executar esta ação'
-    });
+/**
+ * Middleware para restringir a rota a alguns papéis (usar depois de authenticate)
+ * @param {...String} roles - Papéis aceitos: 'client', 'barber' ou 'admin'
+ */
+const requireRole = (...roles) => (req, res, next) => {
+  if (!roles.includes(req.userRole)) {
+    return sendError(res, 403, 'FORBIDDEN', 'Acesso negado');
   }
 
   next();
 };
 
+const requireAdmin = requireRole('admin');
+
 module.exports = {
   authenticate,
+  requireRole,
   requireAdmin,
   validateRequiredFields,
   validateEmail,

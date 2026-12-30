@@ -1,5 +1,5 @@
 const BarberAvailability = require('../models/BarberAvailability');
-const { handleError } = require('../utils/errorHandler');
+const { handleError, sendError } = require('../utils/errorHandler');
 class BarberAvailabilityController {
   static async updateSchedule(req, res) {
     try {
@@ -14,14 +14,16 @@ class BarberAvailabilityController {
       }
 
       if (req.userRole !== 'admin' && String(req.userId) !== String(barberId)) {
-        return res.status(403).json({
-          success: false,
-          message: 'Barbeiro só pode alterar sua própria disponibilidade'
-        });
+        return sendError(res, 403, 'FORBIDDEN', 'Barbeiro só pode alterar sua própria disponibilidade');
+      }
+
+      const barber = await BarberAvailability.getSchedule(barberId);
+      if (!barber) {
+        return sendError(res, 404, 'NOT_FOUND', 'Barbeiro não encontrado');
       }
 
       await BarberAvailability.setSchedule(barberId, {
-        availableDays,
+        availableDays: JSON.stringify(availableDays),
         startTime,
         endTime,
         workingHours
