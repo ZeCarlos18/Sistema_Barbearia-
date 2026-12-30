@@ -7,7 +7,6 @@ import { PasswordField, TextField } from '../../components/ui/Field';
 import Notice from '../../components/ui/Notice';
 import { AsyncView } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toastContext';
-import { FEATURES, isEnabled } from '../../config/features';
 import useAsync from '../../hooks/useAsync';
 import useSubmit from '../../hooks/useSubmit';
 import { getProfile, updateProfile } from '../../services/userService';
@@ -201,7 +200,7 @@ export default function Profile() {
           </AsyncView>
         </section>
         <div className={styles.settings}>
-          {isEnabled(FEATURES.reminders) && <ReminderPreferences />}
+          <ReminderPreferences />
           <section>
             <h2>Senha</h2>
             <ChangePassword />
@@ -211,7 +210,7 @@ export default function Profile() {
             <Link className={styles.link} to="/privacidade">
               Ver como tratamos seus dados
             </Link>
-            {isEnabled(FEATURES.account) && role === 'client' && <AccountData />}
+            {role === 'client' && <AccountData />}
           </section>
         </div>
       </div>

@@ -27,16 +27,18 @@ export default function AccountData() {
   const download = useSubmit(async () => downloadJson(await exportMyData()));
 
   return (
-    <div className={styles.form}>
-      <div className={styles.buttons}>
-        <Button variant="secondary" pending={download.pending} onClick={download.submit}>
-          Baixar meus dados
-        </Button>
-        <Button variant="danger" onClick={() => setConfirming(true)}>
-          Excluir minha conta
-        </Button>
+    <>
+      <div className={styles.form}>
+        <div className={styles.buttons}>
+          <Button variant="secondary" pending={download.pending} onClick={download.submit}>
+            Baixar meus dados
+          </Button>
+          <Button variant="danger" onClick={() => setConfirming(true)}>
+            Excluir minha conta
+          </Button>
+        </div>
+        {download.error && <Notice tone="danger">{download.error}</Notice>}
       </div>
-      {download.error && <Notice tone="danger">{download.error}</Notice>}
       {confirming && (
         <ConfirmDialog
           title="Excluir sua conta?"
@@ -63,6 +65,6 @@ export default function AccountData() {
           />
         </ConfirmDialog>
       )}
-    </div>
+    </>
   );
 }

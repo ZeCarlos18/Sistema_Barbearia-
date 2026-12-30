@@ -60,7 +60,7 @@ export default function AppointmentActions({ appointment, onChange }) {
             Ligar
           </Button>
         )}
-        {!started && isEnabled(FEATURES.reschedule) && (
+        {!started && (
           <Button variant="secondary" onClick={() => setDialog('reschedule')}>
             Remarcar
           </Button>
