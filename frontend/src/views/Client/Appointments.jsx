@@ -76,7 +76,7 @@ function History({ appointments, list, wide, onChange }) {
             <div className={styles.pastActions}>
               <Button
                 variant={wide ? 'secondary' : 'link'}
-                to={`/booking?service=${item.service_id}&barber=${item.barber_id}`}
+                to={`/booking?service=${item.service_ids.join(',')}&barber=${item.barber_id}`}
               >
                 Agendar de novo
               </Button>

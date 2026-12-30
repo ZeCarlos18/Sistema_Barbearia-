@@ -27,8 +27,9 @@ import {
   isPast,
   todayISO,
 } from '../../utils/dateUtils';
-import { firstName, formatDuration, formatPrice } from '../../utils/format';
+import { firstName, formatDuration, formatPrice, plural } from '../../utils/format';
 import { endTime, firstOpenDay, isWorkingDay } from '../../utils/schedule';
+import { MAX_SERVICES, combineServices, pickServices, readIds } from '../../utils/services';
 import BookingSteps from './BookingSteps';
 import styles from './Booking.module.css';
 
@@ -37,27 +38,65 @@ const BLOCKED_SLOT_STATUS = 400;
 
 const CANCEL_RULE = 'Você pode cancelar pelo aplicativo até 24 h antes.';
 
-function ServiceStep({ services, onSelect }) {
+/** O que está marcado até agora, sempre à vista. O leitor de tela anuncia cada mudança. */
+function Total({ chosen, onContinue }) {
+  const { duration, price } = combineServices(chosen);
+  return (
+    <div className={styles.total}>
+      <p aria-live="polite">
+        {chosen.length === 0 ? (
+          <span>Marque um ou mais serviços.</span>
+        ) : (
+          <>
+            <span>{plural(chosen.length, 'serviço', 'serviços')}</span>
+            <strong>
+              <span>{formatPrice(price)}</span> <i>{formatDuration(duration)}</i>
+            </strong>
+          </>
+        )}
+      </p>
+      <Button disabled={chosen.length === 0} onClick={onContinue}>
+        Continuar
+      </Button>
+    </div>
+  );
+}
+
+function ServiceStep({ services, initial, onContinue }) {
+  const [ids, setIds] = useState(() => pickServices(services, initial).map(({ id }) => String(id)));
   if (services.length === 0) {
     return <EmptyState title="Nenhum serviço cadastrado">Fale com a barbearia para agendar.</EmptyState>;
   }
   return (
-    <ul className={styles.options}>
-      {services.map((service) => (
-        <li key={service.id}>
-          <button type="button" className={styles.service} onClick={() => onSelect(service.id)}>
-            <span className={styles.serviceText}>
-              <strong>{service.name}</strong>
-              {service.description && <span>{service.description}</span>}
-            </span>
-            <span className={styles.price}>
-              <strong>{formatPrice(service.price)}</strong>
-              <span>{formatDuration(service.duration)}</span>
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className={styles.options}>
+        {services.map((service) => {
+          const id = String(service.id);
+          const checked = ids.includes(id);
+          return (
+            <li key={id}>
+              <label className={styles.service}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={!checked && ids.length >= MAX_SERVICES}
+                  onChange={() => setIds(checked ? ids.filter((item) => item !== id) : [...ids, id])}
+                />
+                <span className={styles.serviceText}>
+                  <strong>{service.name}</strong>
+                  {service.description && <span>{service.description}</span>}
+                </span>
+                <span className={styles.price}>
+                  <strong>{formatPrice(service.price)}</strong>
+                  <span>{formatDuration(service.duration)}</span>
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      <Total chosen={pickServices(services, ids)} onContinue={() => onContinue(ids.join(','))} />
+    </>
   );
 }
 
@@ -86,8 +125,8 @@ function Summary({ service, barber, onChangeService, onChangeBarber }) {
     <dl className={styles.summary}>
       <div>
         <dt>
-          Serviço
-          <Button variant="link" aria-label="Trocar serviço" onClick={onChangeService}>
+          {service.ids.length > 1 ? 'Serviços' : 'Serviço'}
+          <Button variant="link" aria-label="Trocar serviços" onClick={onChangeService}>
             Trocar
           </Button>
         </dt>
@@ -117,7 +156,7 @@ function ConfirmTicket({ service, barber, date, time, onDone, onChangeTime }) {
   const wide = useWide();
   const ref = useRef(null);
   const { submit, pending, error } = useSubmit(async () => {
-    await createAppointment({ barberId: barber.id, serviceId: service.id, date, time });
+    await createAppointment({ barberId: barber.id, serviceIds: service.ids, date, time });
     onDone();
   });
 
@@ -184,7 +223,17 @@ function ConfirmTicket({ service, barber, date, time, onDone, onChangeTime }) {
   );
 }
 
-function TimeStep({ barber, service, date: chosenDate, time, onChoose, onWaitlist, onDone }) {
+function TimeStep({
+  barber,
+  service,
+  date: chosenDate,
+  time,
+  onChoose,
+  onEditServices,
+  onWaitlist,
+  onShort,
+  onDone,
+}) {
   const [refresh, setRefresh] = useState(0);
   const load = useCallback(() => getWorkingHours(barber.id), [barber.id]);
   const state = useAsync(load);
@@ -194,7 +243,7 @@ function TimeStep({ barber, service, date: chosenDate, time, onChoose, onWaitlis
       <Summary
         service={service}
         barber={barber}
-        onChangeService={() => onChoose({ service: '', time: '' })}
+        onChangeService={onEditServices}
         onChangeBarber={() => onChoose({ barber: '', time: '' })}
       />
       <AsyncView state={state}>
@@ -217,12 +266,13 @@ function TimeStep({ barber, service, date: chosenDate, time, onChoose, onWaitlis
                   <DaySlots
                     key={refresh}
                     barberId={barber.id}
-                    serviceId={service.id}
+                    serviceIds={service.ids.join(',')}
                     date={date}
                     hours={hours}
                     value={time}
                     onSelect={(chosen) => onChoose({ date, time: chosen })}
                     onWaitlist={(chosen) => onWaitlist({ date, time: chosen })}
+                    onShort={(slot) => onShort({ ...slot, date })}
                   />
                 </section>
                 {time && (
@@ -251,7 +301,7 @@ function WaitlistDialog({ service, barber, date, time, onClose }) {
   const [entry, setEntry] = useState(null);
   const { submit, pending, error } = useSubmit(async () => {
     try {
-      setEntry(await joinWaitlist({ barberId: barber.id, serviceId: service.id, date, time }));
+      setEntry(await joinWaitlist({ barberId: barber.id, serviceIds: service.ids, date, time }));
     } catch (cause) {
       if (cause.status !== BLOCKED_SLOT_STATUS) throw cause;
       throw new Error('O barbeiro não atende neste horário, por isso ele não tem fila de espera.', {
@@ -313,6 +363,41 @@ function WaitlistDialog({ service, barber, date, time, onClose }) {
   );
 }
 
+/** O barbeiro está livre nessa hora, mas o próximo cliente chega antes de tudo terminar. */
+function ShortDialog({ service, barber, slot, onEditServices, onWaitlist, onClose }) {
+  const free = `${formatDuration(slot.freeMinutes)} ${slot.freeMinutes === 60 ? 'livre' : 'livres'}`;
+  return (
+    <Modal
+      title={`Não dá tempo às ${formatTime(slot.time)}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button full onClick={onClose}>
+            Ver outros horários
+          </Button>
+          <Button full variant="secondary" onClick={onEditServices}>
+            Mudar serviços
+          </Button>
+          {slot.status === 'occupied' && (
+            <Button variant="link" onClick={onWaitlist}>
+              Entrar na fila de espera
+            </Button>
+          )}
+        </>
+      }
+    >
+      <p>
+        Às {formatTime(slot.time)}, {firstName(barber.name)} tem {free}, e {service.name} leva{' '}
+        {formatDuration(service.duration)}.
+      </p>
+      <div className={styles.fit} aria-hidden="true">
+        <span style={{ width: `${(slot.freeMinutes / service.duration) * 100}%` }}>{free}</span>
+        <span>faltam {formatDuration(service.duration - slot.freeMinutes)}</span>
+      </div>
+    </Modal>
+  );
+}
+
 function Success({ service, barber, date, time }) {
   return (
     <div className={styles.success}>
@@ -352,7 +437,7 @@ function Success({ service, barber, date, time }) {
 }
 
 const STEPS = [
-  { title: 'Escolha o serviço', label: 'Serviço' },
+  { title: 'Escolha os serviços', label: 'Serviços' },
   { title: 'Escolha o barbeiro', label: 'Barbeiro' },
   { title: 'Escolha o dia e a hora', label: 'Horário' },
 ];
@@ -361,6 +446,7 @@ const STEPS = [
 export default function Booking() {
   const [params, setParams] = useSearchParams();
   const [occupied, setOccupied] = useState(null);
+  const [short, setShort] = useState(null);
   const [booked, setBooked] = useState(null);
 
   const load = useCallback(async () => {
@@ -383,7 +469,7 @@ export default function Booking() {
 
   function choose(changes) {
     // Dia e hora ficam na mesma tela: trocar um deles não cria uma etapa nova no histórico.
-    const sameStep = !('service' in changes || 'barber' in changes);
+    const sameStep = !('service' in changes || 'barber' in changes || 'edit' in changes);
     setParams(withChanges(changes), { replace: sameStep });
     if (!sameStep) window.scrollTo(0, 0);
   }
@@ -394,13 +480,21 @@ export default function Booking() {
   return (
     <AsyncView state={catalog}>
       {({ services, barbers }) => {
-        const service = services.find((item) => String(item.id) === params.get('service'));
+        const ids = readIds(params.get('service'));
+        const chosen = pickServices(services, ids);
+        // Se um deles saiu da lista, volta à escolha em vez de marcar menos do que a pessoa pediu.
+        const complete = ids.length > 0 && chosen.length === ids.length && !params.get('edit');
+        const service = complete ? combineServices(chosen) : null;
+        const editServices = () => {
+          setShort(null);
+          choose({ edit: 'service', time: '' });
+        };
         const barber = barbers.find((item) => String(item.id) === params.get('barber'));
         const step = [service, barber].findIndex((choice) => !choice);
         const current = step === -1 ? 2 : step;
         const back = [
           { to: '/home', label: 'Início' },
-          { to: `/booking?${withChanges({ service: '', time: '' })}`, label: 'Serviço' },
+          { to: `/booking?${withChanges({ edit: 'service', time: '' })}`, label: 'Serviços' },
           { to: `/booking?${withChanges({ barber: '', time: '' })}`, label: 'Barbeiro' },
         ];
 
@@ -413,11 +507,17 @@ export default function Booking() {
                 choices={STEPS.map(({ label }, index) => ({
                   label,
                   value: [service, barber][index]?.name,
-                  onEdit: () => choose({ service: '', time: '' }),
+                  onEdit: editServices,
                 }))}
               />
             )}
-            {current === 0 && <ServiceStep services={services} onSelect={(id) => choose({ service: id })} />}
+            {current === 0 && (
+              <ServiceStep
+                services={services}
+                initial={ids}
+                onContinue={(value) => choose({ service: value, edit: '' })}
+              />
+            )}
             {current === 1 && <BarberStep barbers={barbers} onSelect={(id) => choose({ barber: id })} />}
             {current === 2 && (
               <TimeStep
@@ -426,11 +526,26 @@ export default function Booking() {
                 date={date}
                 time={time}
                 onChoose={choose}
+                onEditServices={editServices}
                 onWaitlist={setOccupied}
+                onShort={setShort}
                 onDone={() => {
                   setBooked({ service, barber, date, time, search: params.toString() });
                   window.scrollTo(0, 0);
                 }}
+              />
+            )}
+            {short && service && barber && (
+              <ShortDialog
+                service={service}
+                barber={barber}
+                slot={short}
+                onEditServices={editServices}
+                onWaitlist={() => {
+                  setOccupied({ date: short.date, time: short.time });
+                  setShort(null);
+                }}
+                onClose={() => setShort(null)}
               />
             )}
             {occupied && service && barber && (

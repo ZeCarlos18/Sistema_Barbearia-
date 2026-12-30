@@ -81,9 +81,53 @@
   background: var(--tint);
 }
 
+.service input {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 0 0 20px;
+  /* Pelo teclado, o serviço em foco não fica atrás do total. */
+  scroll-margin-bottom: 180px;
+  border: 2px solid currentcolor;
+  appearance: none;
+  cursor: inherit;
+}
+
+.service input:checked {
+  border-color: var(--paper);
+  background: var(--paper);
+}
+
+.service input:checked::before {
+  width: 15px;
+  height: 8px;
+  border: solid var(--ink);
+  border-width: 0 0 3px 3px;
+  content: '';
+  transform: translateY(-2px) rotate(-45deg);
+}
+
+.service input:focus-visible {
+  outline: none;
+}
+
+.service:has(:checked) {
+  --focus: var(--paper);
+
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.service:has(:checked) span {
+  color: inherit;
+}
+
 /* O recorte do bilhete cortaria o contorno de foco se ele ficasse por fora. */
-.service:focus-visible,
+.service:has(:focus-visible),
 .barber:focus-visible {
+  outline: 3px solid var(--focus);
   outline-offset: -5px;
 }
 
@@ -91,7 +135,8 @@
   --stub: 104px;
 
   align-items: center;
-  min-height: 118px;
+  min-height: 104px;
+  cursor: pointer;
   mask:
     radial-gradient(circle 9px at calc(100% - var(--stub)) 0, #0000 97%, #000),
     radial-gradient(circle 9px at calc(100% - var(--stub)) 100%, #0000 97%, #000);
@@ -144,6 +189,112 @@
   min-width: 0;
   font: 800 2.125rem / 1 var(--font-display);
   overflow-wrap: anywhere;
+}
+
+/* O total fica preso embaixo: dá para continuar sem rolar a lista até o fim. */
+.total {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 92px;
+  margin: 20px calc(var(--gutter) * -1) calc(var(--space-32) * -1);
+  padding: 12px var(--gutter) calc(12px + env(safe-area-inset-bottom));
+  border-top: 3px dotted var(--ink);
+  background: var(--bg);
+}
+
+.total p > span {
+  color: var(--text-muted);
+}
+
+.total strong {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  font: 900 2.5rem / 1 var(--font-display);
+}
+
+.total i {
+  font-weight: 600;
+  font-style: normal;
+}
+
+.total button {
+  flex: none;
+  min-width: 136px;
+  min-height: 56px;
+}
+
+@media (max-width: 359px) {
+  .service {
+    --stub: 82px;
+  }
+
+  .service input {
+    margin-left: 14px;
+  }
+
+  .serviceText {
+    padding: 14px 12px;
+  }
+
+  .serviceText strong,
+  .price strong {
+    font-size: 1.75rem;
+  }
+
+  .total strong {
+    font-size: 2rem;
+  }
+}
+
+/* Celular deitado: o total numa linha só, para sobrar altura para a lista. */
+@media (max-height: 520px) {
+  .total {
+    min-height: 0;
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .total p {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+  }
+
+  .total strong {
+    font-size: 2rem;
+  }
+
+  .total button {
+    min-height: var(--target);
+  }
+
+  .service input {
+    scroll-margin-bottom: 120px;
+  }
+}
+
+/* A barra é o atendimento inteiro; a parte cheia é o que cabe antes do próximo cliente. */
+.fit {
+  display: flex;
+  border: 2px dashed var(--text-muted);
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.fit span {
+  min-width: max-content;
+  padding: 12px 10px;
+}
+
+.fit span:first-child {
+  background: var(--action);
+  color: var(--on-action);
 }
 
 .when,
@@ -231,6 +382,23 @@
 }
 
 @media (min-width: 1024px) {
+  .total {
+    justify-content: flex-end;
+    margin-right: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .total p {
+    margin-right: auto;
+  }
+
+  .total button {
+    min-width: 220px;
+  }
+
   .logo {
     display: none;
   }
@@ -281,5 +449,16 @@
   .when {
     grid-template-columns: 250px 360px minmax(0, 1fr);
     gap: 44px;
+  }
+}
+
+/* Alto contraste do Windows apaga o fundo: volta a caixa do sistema. */
+@media (forced-colors: active) {
+  .service input {
+    appearance: auto;
+  }
+
+  .service input:checked::before {
+    content: none;
   }
 }

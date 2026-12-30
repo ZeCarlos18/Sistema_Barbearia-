@@ -71,3 +71,9 @@
     border: 0;
   }
 }
+
+.sum {
+  min-height: 34px;
+  padding-top: 10px;
+  font-weight: 700;
+}
