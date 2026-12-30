@@ -13,6 +13,7 @@ const appointment = {
   id: 5,
   barber_id: 2,
   service_id: 3,
+  service_ids: [3],
   service_name: 'Corte',
   barber_name: 'Lucas',
   user_name: 'Ana Souza',
@@ -100,12 +101,131 @@ test('agendar: confirma na tela da hora, mostra o bilhete e o menu começa outro
   expect(screen.getByText('com Lucas, até 10:45')).toBeInTheDocument();
   expect(find(calls, 'POST', '/api/appointments')[0].body).toEqual({
     barberId: 2,
-    serviceId: 3,
+    serviceIds: [3],
     date: day,
     time: '10:00',
   });
   await user.click(screen.getByRole('link', { name: /^Agendar/ }));
-  expect(await screen.findByRole('heading', { name: 'Escolha o serviço' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Escolha os serviços' })).toBeInTheDocument();
+});
+
+describe('C-18 vários serviços', () => {
+  const free = { closed: false, slots: [{ time: '10:00', status: 'available' }] };
+  const catalog = {
+    ...dayRoutes,
+    'GET /api/services': [
+      { id: 3, name: 'Degradê', price: '45.00', duration: 45 },
+      { id: 5, name: 'Barba', price: '30.50', duration: 30 },
+    ],
+    'GET /api/users/barbers': [{ id: 2, name: 'Lucas Almeida', photoUrl: null }],
+    'GET /api/available-times*': free,
+  };
+  const lastSearch = (calls) =>
+    new URLSearchParams(find(calls, 'GET', '/api/available-times').at(-1).path.split('?')[1]);
+
+  test('soma tempo e preço, e marca um horário só', async () => {
+    const calls = mockApi({ ...catalog, 'POST /api/appointments': { id: 9 } });
+    const user = open(`/booking?date=${day}`);
+    expect(await screen.findByRole('button', { name: 'Continuar' })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: /Degradê/ }));
+    screen.getByRole('checkbox', { name: /Barba/ }).focus();
+    await user.keyboard(' ');
+    const total = screen.getByText('2 serviços').closest('[aria-live]');
+    expect(total).toHaveTextContent(/R\$\s75,50\s*1\sh\s15\smin/);
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    await user.click(await screen.findByRole('button', { name: /Lucas/ }));
+    await user.click(await screen.findByRole('button', { name: '10:00' }));
+    expect(lastSearch(calls).get('serviceIds')).toBe('3,5');
+    await user.click(screen.getByRole('button', { name: 'Confirmar agendamento' }));
+    expect(await screen.findByRole('heading', { name: 'Degradê + Barba' })).toBeInTheDocument();
+    expect(screen.getByText('com Lucas Almeida, até 11:15')).toBeInTheDocument();
+    expect(find(calls, 'POST', '/api/appointments')[0].body.serviceIds).toEqual([3, 5]);
+  });
+
+  test('sem tempo para tudo, explica e deixa mudar os serviços', async () => {
+    const short = { time: '15:00', status: 'occupied', freeMinutes: 60 };
+    const calls = mockApi({
+      ...catalog,
+      'GET /api/available-times*': (_, params) =>
+        params.get('serviceIds') === '3,5' ? { closed: false, slots: [short] } : free,
+    });
+    const user = open(`/booking?service=3,5&barber=2&date=${day}`);
+    await user.click(await screen.findByRole('button', { name: /15:00, só 1\sh, não dá tempo/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Não dá tempo às 15:00' });
+    expect(dialog).toHaveTextContent(/Lucas tem 1\sh livre, e Degradê \+ Barba leva 1\sh\s15\smin/);
+    await user.click(within(dialog).getByRole('button', { name: 'Mudar serviços' }));
+    await user.click(await screen.findByRole('checkbox', { name: /Barba/, checked: true }));
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('button', { name: '10:00' })).toBeInTheDocument();
+    expect(lastSearch(calls).get('serviceIds')).toBe('3');
+  });
+
+  test('sem tempo para tudo, a fila continua possível, e só onde ela existe', async () => {
+    const calls = mockApi({
+      ...catalog,
+      'GET /api/available-times*': {
+        closed: false,
+        slots: [
+          { time: '11:30', status: 'blocked', freeMinutes: 30 },
+          { time: '15:00', status: 'occupied', freeMinutes: 30 },
+        ],
+      },
+      'POST /api/waitlist': { position: 2 },
+    });
+    const user = open(`/booking?service=3,5&barber=2&date=${day}`);
+    await user.click(await screen.findByRole('button', { name: /^11:30/ }));
+    expect(screen.queryByRole('button', { name: 'Entrar na fila de espera' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver outros horários' }));
+    await user.click(screen.getByRole('button', { name: /^15:00/ }));
+    await user.click(screen.getByRole('button', { name: 'Entrar na fila de espera' }));
+    await user.click(await screen.findByRole('button', { name: 'Entrar na fila de espera' }));
+    expect(await screen.findByText(/Você é o nº 2/)).toBeInTheDocument();
+    expect(find(calls, 'POST', '/api/waitlist')[0].body).toEqual({
+      barberId: 2,
+      serviceIds: [3, 5],
+      date: day,
+      time: '15:00',
+    });
+  });
+
+  test('um serviço que saiu da lista volta à escolha, sem marcar menos', async () => {
+    mockApi(catalog);
+    open('/booking?service=3,99&barber=2');
+    expect(await screen.findByRole('checkbox', { name: /Degradê/ })).toBeChecked();
+  });
+
+  test('"Agendar de novo" e remarcar mantêm todos', async () => {
+    const both = { ...appointment, service_ids: [3, 5], service_name: 'Degradê + Barba' };
+    const calls = mockApi({
+      ...catalog,
+      'GET /api/appointments/my': [both, { ...both, id: 6, date: yesterday, status: 'completed' }],
+    });
+    const user = open('/appointments');
+    await user.click(await screen.findByRole('button', { name: 'Remarcar' }));
+    await screen.findByRole('button', { name: '10:00' });
+    expect(lastSearch(calls).get('serviceIds')).toBe('3,5');
+    await user.click(screen.getByRole('button', { name: 'Fechar' }));
+    await user.click(screen.getByRole('button', { name: 'Histórico' }));
+    expect(screen.getByRole('link', { name: 'Agendar de novo' })).toHaveAttribute(
+      'href',
+      '/booking?service=3,5&barber=2',
+    );
+  });
+
+  test('o barbeiro também marca vários para o cliente', async () => {
+    signIn({ role: 'barber', id: 2 });
+    const calls = mockApi({ ...catalog, 'POST /api/appointments/manual': { client: { name: 'João' } } });
+    const user = open(`/bookings/new?date=${day}`);
+    await user.click(await screen.findByRole('checkbox', { name: /Degradê/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Barba/ }));
+    expect(screen.getByText(/^Total: R\$\s75,50, 1\sh\s15\smin$/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Nome do cliente'), 'João');
+    await user.click(await screen.findByRole('button', { name: '10:00' }));
+    await user.click(screen.getByRole('button', { name: 'Agendar cliente' }));
+    await waitFor(() =>
+      expect(find(calls, 'POST', '/api/appointments/manual')[0]?.body.serviceIds).toEqual([3, 5]),
+    );
+  });
 });
 
 test('C-02 bloqueado aparece desativado, sem oferecer a fila', async () => {

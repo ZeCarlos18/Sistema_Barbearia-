@@ -28,7 +28,7 @@ function NextInShort({ appointment }) {
 
 function LastVisit({ appointment, prominent }) {
   const barber = firstName(appointment.barber_name);
-  const repeat = `/booking?service=${appointment.service_id}&barber=${appointment.barber_id}`;
+  const repeat = `/booking?service=${appointment.service_ids.join(',')}&barber=${appointment.barber_id}`;
   return (
     <section>
       <h2>Seu último corte</h2>

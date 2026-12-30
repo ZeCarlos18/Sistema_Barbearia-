@@ -8,17 +8,18 @@ import SlotGrid from './SlotGrid';
 /** Busca e mostra os horários de um barbeiro num dia. `onlyFree` esconde os ocupados. */
 export default function DaySlots({
   barberId,
-  serviceId,
+  serviceIds,
   date,
   hours,
   value,
   onlyFree = false,
   onSelect,
   onWaitlist,
+  onShort,
 }) {
   const load = useCallback(
-    () => getDaySlots({ barberId, serviceId, date, hours }),
-    [barberId, serviceId, date, hours],
+    () => getDaySlots({ barberId, serviceIds, date, hours }),
+    [barberId, serviceIds, date, hours],
   );
   const state = useAsync(load);
 
@@ -31,7 +32,13 @@ export default function DaySlots({
             {formatLongDay(date)} não tem horário para marcar. Escolha outro dia no calendário.
           </EmptyState>
         ) : (
-          <SlotGrid slots={shown} value={value} onSelect={onSelect} onWaitlist={onWaitlist} />
+          <SlotGrid
+            slots={shown}
+            value={value}
+            onSelect={onSelect}
+            onWaitlist={onWaitlist}
+            onShort={onShort}
+          />
         );
       }}
     </AsyncView>

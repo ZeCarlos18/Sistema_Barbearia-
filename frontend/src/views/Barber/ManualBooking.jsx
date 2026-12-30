@@ -6,7 +6,7 @@ import PageHeader from '../../components/PageHeader';
 import DaySlots from '../../components/SlotGrid/DaySlots';
 import Button from '../../components/ui/Button';
 import Choices from '../../components/ui/Choices';
-import { SelectField, TextField } from '../../components/ui/Field';
+import { TextField } from '../../components/ui/Field';
 import Notice from '../../components/ui/Notice';
 import SplitTicket from '../../components/ui/SplitTicket';
 import { AsyncView, EmptyState } from '../../components/ui/States';
@@ -26,6 +26,7 @@ import {
   onlyDigits,
 } from '../../utils/format';
 import { endTime, firstOpenDay, isWorkingDay } from '../../utils/schedule';
+import { MAX_SERVICES, combineServices, pickServices } from '../../utils/services';
 import { getStoredUser } from '../../utils/session';
 import styles from './ManualBooking.module.css';
 
@@ -33,10 +34,10 @@ import styles from './ManualBooking.module.css';
 const MAX_BUTTONS = 6;
 const ONLY_LETTERS = /^[\p{L}\s]+$/u;
 
-function validate({ barberId, serviceId, time, name, phone }) {
+function validate({ barberId, serviceIds, time, name, phone }) {
   const errors = {};
   if (!barberId) errors.barberId = 'Selecione o barbeiro.';
-  if (!serviceId) errors.serviceId = 'Selecione o serviço.';
+  if (serviceIds.length === 0) errors.serviceIds = 'Selecione pelo menos um serviço.';
   if (!time) errors.time = 'Escolha um horário livre.';
   if (!name.trim()) errors.name = 'Digite o nome do cliente.';
   else if (!ONLY_LETTERS.test(name.trim())) errors.name = 'Use só letras e espaços.';
@@ -44,7 +45,7 @@ function validate({ barberId, serviceId, time, name, phone }) {
   return errors;
 }
 
-function TimePicker({ barberId, serviceId, date: chosenDate, time, refresh, onDate, onTime }) {
+function TimePicker({ barberId, serviceIds, date: chosenDate, time, refresh, onDate, onTime }) {
   const load = useCallback(() => getWorkingHours(barberId), [barberId]);
   const state = useAsync(load);
   return (
@@ -63,7 +64,7 @@ function TimePicker({ barberId, serviceId, date: chosenDate, time, refresh, onDa
               key={refresh}
               onlyFree
               barberId={barberId}
-              serviceId={serviceId}
+              serviceIds={serviceIds.join(',')}
               date={date}
               hours={hours}
               value={time}
@@ -78,33 +79,22 @@ function TimePicker({ barberId, serviceId, date: chosenDate, time, refresh, onDa
 
 const detailsOf = (service) => `${formatPrice(service.price)}, ${formatDuration(service.duration)}`;
 
-function ServiceChoice({ services, value, error, onChange }) {
-  const wide = useWide();
-  if (wide) {
-    return (
+function ServiceChoice({ services, value, error, total, onChange }) {
+  return (
+    <div>
       <Choices
-        legend="Serviço"
+        multiple
+        max={MAX_SERVICES}
+        legend="Serviços"
         value={value}
         error={error}
         options={services.map((item) => ({ value: item.id, label: item.name, note: detailsOf(item) }))}
         onChange={onChange}
       />
-    );
-  }
-  return (
-    <SelectField
-      label="Serviço"
-      value={value}
-      error={error}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">Selecione o serviço</option>
-      {services.map((item) => (
-        <option key={item.id} value={item.id}>
-          {item.name}, {detailsOf(item)}
-        </option>
-      ))}
-    </SelectField>
+      <p className={styles.sum} aria-live="polite">
+        {value.length > 1 && `Total: ${detailsOf(total)}`}
+      </p>
+    </div>
   );
 }
 
@@ -154,7 +144,7 @@ export default function ManualBooking() {
   const [errors, setErrors] = useState({});
   const [form, setForm] = useState({
     barberId: isChief ? params.get('barber') || '' : String(user.id),
-    serviceId: '',
+    serviceIds: [],
     date: params.get('date') || '',
     time: params.get('time') || '',
     name: '',
@@ -173,7 +163,7 @@ export default function ManualBooking() {
     try {
       const { client } = await createManualAppointment({
         barberId: form.barberId,
-        serviceId: form.serviceId,
+        serviceIds: form.serviceIds.map(Number),
         date: form.date,
         time: form.time,
         clientName: form.name.trim(),
@@ -191,7 +181,8 @@ export default function ManualBooking() {
     }
   });
 
-  const service = services.data?.find(({ id }) => String(id) === form.serviceId);
+  const chosen = pickServices(services.data || [], form.serviceIds);
+  const service = chosen.length > 0 ? combineServices(chosen) : null;
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -218,7 +209,7 @@ export default function ManualBooking() {
               {form.barberId ? (
                 <TimePicker
                   barberId={form.barberId}
-                  serviceId={form.serviceId}
+                  serviceIds={form.serviceIds}
                   date={form.date}
                   time={form.time}
                   refresh={refresh}
@@ -272,9 +263,10 @@ export default function ManualBooking() {
           {(items) => (
             <ServiceChoice
               services={items}
-              value={form.serviceId}
-              error={errors.serviceId}
-              onChange={(serviceId) => change({ serviceId })}
+              value={form.serviceIds}
+              error={errors.serviceIds}
+              total={service}
+              onChange={(serviceIds) => change({ serviceIds })}
             />
           )}
         </AsyncView>

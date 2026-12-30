@@ -52,3 +52,36 @@
 .choices span {
   font-size: 0.9375rem;
 }
+
+/* Vários ao mesmo tempo: a caixinha mostra que dá para marcar mais de um. */
+.multiple label {
+  grid-template-columns: 24px minmax(0, 1fr);
+  place-content: center start;
+  align-items: center;
+  column-gap: 12px;
+  text-align: left;
+}
+
+.multiple label::before {
+  grid-row: span 2;
+  width: 24px;
+  height: 24px;
+  border: 2px solid currentcolor;
+  background: var(--mark, none) center / 16px no-repeat;
+  content: '';
+}
+
+.multiple label:has(:checked)::before {
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2310243b' stroke-width='3'%3E%3Cpath d='M2 8.5l4 4 8-9'/%3E%3C/svg%3E");
+
+  border-color: var(--on-action);
+  background-color: var(--on-action);
+}
+
+/* Alto contraste do Windows apaga o fundo da caixinha: ela usa a cor de seleção do sistema. */
+@media (forced-colors: active) {
+  .multiple label:has(:checked)::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

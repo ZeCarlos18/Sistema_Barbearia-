@@ -14,7 +14,7 @@ import { AsyncView } from '../ui/States';
 
 /** Muda só o dia e a hora do agendamento, numa chamada só (C-01). */
 export default function RescheduleDialog({ appointment, onDone, onClose }) {
-  const { barber_id: barberId, service_id: serviceId } = appointment;
+  const { barber_id: barberId, service_ids: serviceIds } = appointment;
   const [date, setDate] = useState(() => {
     const day = toDay(appointment.date);
     return day < todayISO() ? todayISO() : day;
@@ -68,7 +68,7 @@ export default function RescheduleDialog({ appointment, onDone, onClose }) {
             <DaySlots
               key={refresh}
               barberId={barberId}
-              serviceId={serviceId}
+              serviceIds={serviceIds.join(',')}
               date={date}
               hours={working}
               value={time}
