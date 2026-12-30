@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Brand from '../../components/Brand';
-import { FEATURES, isEnabled } from '../../config/features';
 import styles from './Public.module.css';
 
 export default function Privacy() {
@@ -42,11 +41,7 @@ export default function Privacy() {
         <h2>O que você pode fazer</h2>
         <ul>
           <li>Corrigir nome, e-mail e celular na tela Perfil.</li>
-          {isEnabled(FEATURES.account) ? (
-            <li>Baixar uma cópia dos seus dados ou excluir a conta na tela Perfil.</li>
-          ) : (
-            <li>Pedir uma cópia dos seus dados ou a exclusão da conta à barbearia.</li>
-          )}
+          <li>Baixar uma cópia dos seus dados ou excluir a conta na tela Perfil.</li>
           <li>
             Tirar um horário antigo do seu histórico. Ele só deixa de aparecer para você: a barbearia
             mantém o registro do atendimento.

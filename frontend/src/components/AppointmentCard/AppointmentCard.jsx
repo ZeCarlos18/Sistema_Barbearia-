@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { FEATURES, isEnabled } from '../../config/features';
 import { cancelAppointment } from '../../services/appointmentService';
 import { formatTicketDay, formatTime, hoursUntil, toTime } from '../../utils/dateUtils';
 import { formatDuration, formatPrice } from '../../utils/format';
@@ -44,11 +43,9 @@ export default function AppointmentCard({ appointment, featured = false, onChang
             </div>
             {canChange ? (
               <div className={styles.actions}>
-                {isEnabled(FEATURES.reschedule) && (
-                  <Button variant="secondary" onClick={() => setDialog('reschedule')}>
-                    Remarcar
-                  </Button>
-                )}
+                <Button variant="secondary" onClick={() => setDialog('reschedule')}>
+                  Remarcar
+                </Button>
                 <Button variant="secondary" onClick={() => setDialog('cancel')}>
                   Cancelar horário
                 </Button>

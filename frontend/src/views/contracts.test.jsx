@@ -1,4 +1,4 @@
-/** Telas que esperam rotas novas, testadas com respostas iguais às dos contratos. */
+/** Telas testadas com respostas iguais às dos contratos. */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -42,15 +42,19 @@ const find = (calls, method, path) =>
 beforeEach(() => signIn({ role: 'client' }));
 
 describe('C-01 remarcar', () => {
-  test('fica escondido até a rota existir', async () => {
-    mockApi({ 'GET /api/appointments/my': [appointment] });
+  test('com menos de 24 h, o cliente é orientado a falar com a barbearia', async () => {
+    const soon = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const date = [soon.getFullYear(), soon.getMonth() + 1, soon.getDate()]
+      .map((part) => String(part).padStart(2, '0'))
+      .join('-');
+    const time = `${String(soon.getHours()).padStart(2, '0')}:00:00`;
+    mockApi({ 'GET /api/appointments/my': [{ ...appointment, date, time }] });
     open('/appointments');
-    expect(await screen.findByRole('button', { name: 'Cancelar horário' })).toBeInTheDocument();
+    expect(await screen.findByText(/Faltam menos de 24 h/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remarcar' })).not.toBeInTheDocument();
   });
 
   test('faz uma chamada só, sem criar nem cancelar', async () => {
-    enable('reschedule');
     const calls = mockApi({
       'GET /api/appointments/my': [appointment],
       'PATCH /api/appointments/5/reschedule': appointment,
@@ -67,7 +71,6 @@ describe('C-01 remarcar', () => {
   });
 
   test('em 409 mostra o motivo e busca os horários de novo', async () => {
-    enable('reschedule');
     const calls = mockApi({
       'GET /api/appointments/my': [appointment],
       'PATCH /api/appointments/5/reschedule': { status: 409, code: 'SLOT_TAKEN', message: 'Horário ocupado.' },
@@ -163,15 +166,17 @@ test('C-04 aceita a oferta da notificação clicada, não a primeira da lista', 
 describe('C-05 lembretes', () => {
   const profile = { name: 'Ana', email: 'ana@test.com', phone: '11988888888' };
 
-  test('ficam escondidos até a rota existir', async () => {
-    mockApi({ 'GET /api/users/profile': profile });
+  test('se não carregarem, o resto do perfil continua funcionando', async () => {
+    mockApi({
+      'GET /api/users/profile/preferences': { status: 500, message: 'Falha interna.' },
+      'GET /api/users/profile': profile,
+    });
     open('/profile');
     expect(await screen.findByLabelText('Nome completo')).toHaveValue('Ana');
-    expect(screen.queryByText('Lembretes')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Tentar de novo/ })).toBeInTheDocument();
   });
 
   test('salvam no servidor', async () => {
-    enable('reminders');
     const saved = { leadTimeMinutes: 60, appReminder: true, emailReminder: false };
     const calls = mockApi({
       'GET /api/users/profile/preferences': saved,
@@ -280,7 +285,6 @@ describe('C-12 resumo do chefe', () => {
   const today = { ...appointment, date: todayISO(), time: '09:00:00', status: 'completed' };
   const shop = {
     'GET /api/users/barbers': [{ id: 2, name: 'Lucas Almeida' }],
-    'GET /api/services': [{ id: 3, name: 'Corte', price: '50.00', duration: 45 }],
     'GET /api/appointments/date/*': [today, { ...today, id: 6, status: 'cancelled' }],
     'GET /api/appointments/schedule/2/date/*': { appointments: [] },
     'GET /api/barber-availability/2': dayRoutes['GET /api/barber-availability/2'],
@@ -312,8 +316,15 @@ describe('C-12 resumo do chefe', () => {
   });
 });
 
+test('C-14 só o cliente pode excluir a própria conta', async () => {
+  signIn({ role: 'barber', id: 2 });
+  mockApi({ 'GET /api/users/profile': { name: 'Lucas', email: 'lucas@test.com', phone: '' } });
+  open('/profile');
+  expect(await screen.findByLabelText('Nome completo')).toHaveValue('Lucas');
+  expect(screen.queryByRole('button', { name: 'Excluir minha conta' })).not.toBeInTheDocument();
+});
+
 test('C-14 excluir a conta pede a senha e encerra a sessão', async () => {
-  enable('account');
   const calls = mockApi({
     'GET /api/users/profile': { name: 'Ana', email: 'ana@test.com', phone: '' },
     'DELETE /api/users/profile': {},

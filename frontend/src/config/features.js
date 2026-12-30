@@ -1,13 +1,10 @@
 /**
- * Telas prontas cuja rota ainda não está publicada na API.
- * Ligue pela variável VITE_FEATURES (lista separada por vírgula) quando a rota chegar.
+ * Telas prontas que ainda esperam algo do servidor.
+ * Ligue pela variável VITE_FEATURES (lista separada por vírgula) quando chegar.
  */
 export const FEATURES = {
-  reschedule: 'reschedule', // C-01
-  noShow: 'no-show', // C-03
-  reminders: 'reminders', // C-05
+  noShow: 'no-show', // C-03. O banco precisa aceitar o status antes: `npm run setup` na API.
   reopenSlot: 'reopen-slot', // C-06
-  account: 'account', // C-14
   // C-08. Antes de ligar, o vercel.json precisa encaminhar /api/(.*) para a API.
   cookieSession: 'cookie-session',
 };

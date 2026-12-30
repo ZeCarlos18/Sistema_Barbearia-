@@ -1,7 +1,7 @@
 import { mergeDay } from '../utils/schedule';
 import { getAppointmentsByDate, getBarberSchedule } from './appointmentService';
 import { getBlocks, getWorkingHours } from './availabilityService';
-import { getBarbers, getServices } from './bookingService';
+import { getBarbers } from './bookingService';
 
 /** Quem saiu da equipe mas ainda tem cliente no dia continua aparecendo para o chefe. */
 function withFormerBarbers(barbers, appointments) {
@@ -13,17 +13,11 @@ function withFormerBarbers(barbers, appointments) {
 }
 
 /**
- * O dia da barbearia, barbeiro por barbeiro. A rota do dia traz todos os status, mas não a
- * duração nem o telefone: a duração vem dos serviços e o telefone, da agenda de cada um.
+ * O dia da barbearia, barbeiro por barbeiro. A rota do dia traz quem já saiu da equipe; o
+ * telefone do cliente só vem na agenda de cada um.
  */
 export async function getShopDay(date) {
-  const [barbers, found, services] = await Promise.all([
-    getBarbers(),
-    getAppointmentsByDate(date),
-    getServices(),
-  ]);
-  const durations = new Map(services.map((service) => [service.id, service.duration]));
-  const all = found.map((item) => ({ ...item, service_duration: durations.get(item.service_id) }));
+  const [barbers, all] = await Promise.all([getBarbers(), getAppointmentsByDate(date)]);
 
   return Promise.all(
     withFormerBarbers(barbers, all).map(async (barber) => {
